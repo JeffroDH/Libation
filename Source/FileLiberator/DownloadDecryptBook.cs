@@ -596,7 +596,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 			if (File.Exists(recordsPath))
 				FileUtility.SaferDelete(recordsPath);
 
-			var records = await api.GetRecordsAsync(options.AudibleProductId);
+			var records = await options.LibraryBook.GetBookRecordsAsync(api, cancellationToken);
 
 			switch (format)
 			{

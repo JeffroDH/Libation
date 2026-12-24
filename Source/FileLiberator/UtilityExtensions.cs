@@ -1,4 +1,5 @@
 ﻿using AudibleApi;
+using AudibleApi.Common;
 using AudibleUtilities;
 using DataLayer;
 using Dinah.Core;
@@ -8,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Authentication;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace FileLiberator;
@@ -30,6 +32,21 @@ public static class UtilityExtensions
 
 		var apiExtended = await ApiExtended.CreateAsync(account, allowInteractiveLogin: true, storeLocale: libraryBook.StoreLocale());
 		return apiExtended.Api;
+	}
+
+	/// <summary>
+	/// Clips, notes, bookmarks, and last-heard position for this book. Prefers Audible's web-player
+	/// annotations feed so modern +Clip bookmarks are included, and falls back to the sidecar API.
+	/// </summary>
+	public static async Task<List<IRecord>> GetBookRecordsAsync(this LibraryBook libraryBook, Api? api = null, CancellationToken cancellationToken = default)
+	{
+		api ??= await libraryBook.GetApiAsync();
+
+		Account? account;
+		using (var accounts = AudibleApiStorage.GetAccountsSettingsPersister())
+			account = accounts.AccountsSettings.GetAccount(libraryBook.Account, libraryBook.Book.Locale);
+
+		return await BookRecordsFetcher.GetAsync(api, account, libraryBook.StoreLocale(), libraryBook.Book.AudibleProductId, cancellationToken);
 	}
 
 	/// <summary>

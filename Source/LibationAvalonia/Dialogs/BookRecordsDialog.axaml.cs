@@ -48,8 +48,7 @@ public partial class BookRecordsDialog : DialogWindow
 	{
 		try
 		{
-			var api = await libraryBook.GetApiAsync();
-			var records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			var records = await libraryBook.GetBookRecordsAsync();
 
 			bookRecordEntries.AddRange(records.Select(r => new BookRecordEntry(r)));
 		}
@@ -102,7 +101,7 @@ public partial class BookRecordsDialog : DialogWindow
 		{
 			var api = await libraryBook.GetApiAsync();
 			success = await api.DeleteRecordsAsync(libraryBook.Book.AudibleProductId, records);
-			records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			records = await libraryBook.GetBookRecordsAsync(api);
 
 			var removed = bookRecordEntries.ExceptBy(records, r => r.Record).ToList();
 
@@ -124,8 +123,7 @@ public partial class BookRecordsDialog : DialogWindow
 		await setControlEnabled(sender, false);
 		try
 		{
-			var api = await libraryBook.GetApiAsync();
-			var records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			var records = await libraryBook.GetBookRecordsAsync();
 
 			bookRecordEntries.Clear();
 			bookRecordEntries.AddRange(records.Select(r => new BookRecordEntry(r)));

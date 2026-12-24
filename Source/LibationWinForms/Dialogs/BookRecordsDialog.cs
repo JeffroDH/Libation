@@ -54,8 +54,7 @@ public partial class BookRecordsDialog : Form
 			return;
 		try
 		{
-			var api = await libraryBook.GetApiAsync();
-			var records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			var records = await libraryBook.GetBookRecordsAsync();
 
 			bookRecordEntries = new SortBindingList<BookRecordEntry>(records.Select(r => new BookRecordEntry(r)));
 		}
@@ -144,7 +143,7 @@ public partial class BookRecordsDialog : Form
 		{
 			var api = await libraryBook.GetApiAsync();
 			success = await api.DeleteRecordsAsync(libraryBook.Book.AudibleProductId, records);
-			records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			records = await libraryBook.GetBookRecordsAsync(api);
 
 			var removed = bookRecordEntries.ExceptBy(records, r => r.Record).ToList();
 
@@ -169,8 +168,7 @@ public partial class BookRecordsDialog : Form
 
 		try
 		{
-			var api = await libraryBook.GetApiAsync();
-			var records = await api.GetRecordsAsync(libraryBook.Book.AudibleProductId);
+			var records = await libraryBook.GetBookRecordsAsync();
 
 			bookRecordEntries = new SortBindingList<BookRecordEntry>(records.Select(r => new BookRecordEntry(r)));
 			syncBindingSource.DataSource = bookRecordEntries;
