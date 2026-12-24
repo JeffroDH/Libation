@@ -3,6 +3,7 @@ using LibationFileManager;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
@@ -143,6 +144,111 @@ public class PostProcessingScriptRunnerTests
 	}
 
 	[TestMethod]
+	public async Task Unix_py_without_shebang_or_executable_bit_runs_with_python()
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			Assert.Inconclusive("This test covers the Unix python3 fallback.");
+			return;
+		}
+
+		var libraryBook = LiberatedBook("Python Fallback");
+		var bookDir = WriteBookFiles(libraryBook, writeMetadata: false);
+		var outputFile = Path.Combine(scriptsDir, "python-fallback.txt");
+		var script = Path.Combine(scriptsDir, "fallback.py");
+		File.WriteAllText(script,
+			"import pathlib, sys\n" +
+			"pathlib.Path(r'''" + outputFile + "''').write_text('ARG=' + sys.argv[1] + '\\n', encoding='utf-8')\n");
+		ClearUnixExecutableBit(script);
+		Configuration.Instance.PostProcessingScript = script;
+
+		await PostProcessingScriptRunner.TryRunAsync(libraryBook, Configuration.Instance);
+
+		Assert.IsTrue(File.Exists(outputFile), "the .py fallback did not run");
+		StringAssert.Contains(File.ReadAllText(outputFile), $"ARG={bookDir}");
+		Assert.AreEqual(LiberatedStatus.Liberated, libraryBook.Book.UserDefinedItem.BookStatus);
+	}
+
+	[TestMethod]
+	public void Unix_py_shebang_takes_precedence_over_python_fallback()
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			Assert.Inconclusive("This test covers Unix shebang handling.");
+			return;
+		}
+
+		var script = Path.Combine(scriptsDir, "venv.py");
+		File.WriteAllText(script, "#!/path/to/venv/bin/python3\nprint('ok')\n");
+		ClearUnixExecutableBit(script);
+
+		var startInfo = PostProcessingScriptRunner.CreateStartInfo(
+			script,
+			new PostProcessingScriptRunner.BookScriptContext("/books/Example", "/books/Example/book.m4b", "", "B00TEST", "Example"),
+			isWindows: false);
+
+		Assert.AreEqual("/path/to/venv/bin/python3", startInfo.FileName);
+		Assert.AreEqual(script, startInfo.ArgumentList[0]);
+		Assert.AreEqual("/books/Example", startInfo.ArgumentList[1]);
+	}
+
+	[TestMethod]
+	public void Unix_py_without_shebang_uses_python3_in_start_info()
+	{
+		if (OperatingSystem.IsWindows())
+		{
+			Assert.Inconclusive("This test covers the Unix python3 fallback.");
+			return;
+		}
+
+		var script = Path.Combine(scriptsDir, "noshebang.py");
+		File.WriteAllText(script, "print('ok')\n");
+		ClearUnixExecutableBit(script);
+
+		var startInfo = PostProcessingScriptRunner.CreateStartInfo(
+			script,
+			new PostProcessingScriptRunner.BookScriptContext("/books/Example", "", "", "B00TEST", "Example"),
+			isWindows: false);
+
+		var python = Path.GetFileName(startInfo.FileName);
+		Assert.IsTrue(python is "python3" or "python", $"unexpected interpreter '{startInfo.FileName}'");
+		Assert.AreEqual(script, startInfo.ArgumentList[0]);
+		Assert.AreEqual("/books/Example", startInfo.ArgumentList[1]);
+	}
+
+	[TestMethod]
+	public void Windows_py_start_info_invokes_python_with_script_and_book_dir()
+	{
+		var script = Path.Combine(scriptsDir, "windows-hook.py");
+		File.WriteAllText(script, "print('ok')\n");
+
+		var startInfo = PostProcessingScriptRunner.CreateStartInfo(
+			script,
+			new PostProcessingScriptRunner.BookScriptContext(@"C:\Books\Example", @"C:\Books\Example\book.m4b", "", "B00TEST", "Example"),
+			isWindows: true);
+
+		Assert.IsFalse(startInfo.UseShellExecute);
+		var interpreter = Path.GetFileNameWithoutExtension(startInfo.FileName);
+		Assert.IsTrue(
+			interpreter.Equals("py", StringComparison.OrdinalIgnoreCase)
+			|| interpreter.Equals("python", StringComparison.OrdinalIgnoreCase)
+			|| interpreter.Equals("python3", StringComparison.OrdinalIgnoreCase),
+			$"unexpected Windows Python launcher '{startInfo.FileName}'");
+
+		if (interpreter.Equals("py", StringComparison.OrdinalIgnoreCase))
+		{
+			Assert.AreEqual("-3", startInfo.ArgumentList[0]);
+			Assert.AreEqual(script, startInfo.ArgumentList[1]);
+			Assert.AreEqual(@"C:\Books\Example", startInfo.ArgumentList[2]);
+		}
+		else
+		{
+			Assert.AreEqual(script, startInfo.ArgumentList[0]);
+			Assert.AreEqual(@"C:\Books\Example", startInfo.ArgumentList[1]);
+		}
+	}
+
+	[TestMethod]
 	public async Task Script_is_not_run_when_the_book_is_not_liberated()
 	{
 		var libraryBook = MockLibraryBook.CreateBook(title: "Not Liberated", subtitle: "", bookStatus: LiberatedStatus.NotLiberated);
@@ -245,5 +351,13 @@ public class PostProcessingScriptRunnerTests
 			UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
 			UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
 			UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+	}
+
+	private static void ClearUnixExecutableBit(string path)
+	{
+		if (OperatingSystem.IsWindows())
+			return;
+
+		File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 	}
 }

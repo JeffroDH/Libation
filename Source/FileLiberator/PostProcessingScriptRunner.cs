@@ -209,6 +209,9 @@ public static class PostProcessingScriptRunner
 	}
 
 	internal static ProcessStartInfo CreateStartInfo(string scriptPath, BookScriptContext context)
+		=> CreateStartInfo(scriptPath, context, OperatingSystem.IsWindows());
+
+	internal static ProcessStartInfo CreateStartInfo(string scriptPath, BookScriptContext context, bool isWindows)
 	{
 		var startInfo = new ProcessStartInfo
 		{
@@ -221,7 +224,7 @@ public static class PostProcessingScriptRunner
 				: Path.GetDirectoryName(Path.GetFullPath(scriptPath)) ?? Environment.CurrentDirectory
 		};
 
-		ConfigureExecutable(startInfo, scriptPath);
+		ConfigureExecutable(startInfo, scriptPath, isWindows);
 		startInfo.ArgumentList.Add(context.BookDir);
 
 		startInfo.Environment[BookDirVariable] = context.BookDir ?? "";
@@ -233,11 +236,11 @@ public static class PostProcessingScriptRunner
 		return startInfo;
 	}
 
-	private static void ConfigureExecutable(ProcessStartInfo startInfo, string scriptPath)
+	internal static void ConfigureExecutable(ProcessStartInfo startInfo, string scriptPath, bool isWindows)
 	{
 		var extension = Path.GetExtension(scriptPath);
 
-		if (OperatingSystem.IsWindows())
+		if (isWindows)
 		{
 			if (extension.Equals(".bat", StringComparison.OrdinalIgnoreCase)
 				|| extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase))
@@ -258,6 +261,12 @@ public static class PostProcessingScriptRunner
 				startInfo.ArgumentList.Add("Bypass");
 				startInfo.ArgumentList.Add("-File");
 				startInfo.ArgumentList.Add(scriptPath);
+				return;
+			}
+
+			if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
+			{
+				ConfigureWindowsPython(startInfo, scriptPath);
 				return;
 			}
 
@@ -287,7 +296,96 @@ public static class PostProcessingScriptRunner
 			return;
 		}
 
+		if (extension.Equals(".py", StringComparison.OrdinalIgnoreCase))
+		{
+			startInfo.FileName = ResolveUnixPython();
+			startInfo.ArgumentList.Add(scriptPath);
+			return;
+		}
+
 		startInfo.FileName = scriptPath;
+	}
+
+	/// <summary>
+	/// Windows Python installers register the <c>py</c> launcher. Prefer <c>py -3</c>, then
+	/// <c>python</c> / <c>python3</c> on PATH. Names are left unresolved when nothing is found so
+	/// process start fails and is logged instead of throwing here.
+	/// </summary>
+	internal static void ConfigureWindowsPython(ProcessStartInfo startInfo, string scriptPath)
+	{
+		if (FindExecutableOnPath("py") is string pyLauncher)
+		{
+			startInfo.FileName = pyLauncher;
+			startInfo.ArgumentList.Add("-3");
+			startInfo.ArgumentList.Add(scriptPath);
+			return;
+		}
+
+		if (FindExecutableOnPath("python") is string python)
+		{
+			startInfo.FileName = python;
+			startInfo.ArgumentList.Add(scriptPath);
+			return;
+		}
+
+		if (FindExecutableOnPath("python3") is string python3)
+		{
+			startInfo.FileName = python3;
+			startInfo.ArgumentList.Add(scriptPath);
+			return;
+		}
+
+		startInfo.FileName = "py";
+		startInfo.ArgumentList.Add("-3");
+		startInfo.ArgumentList.Add(scriptPath);
+	}
+
+	internal static string ResolveUnixPython()
+		=> FindExecutableOnPath("python3")
+		?? FindExecutableOnPath("python")
+		?? "python3";
+
+	internal static string? FindExecutableOnPath(string commandName)
+	{
+		if (string.IsNullOrWhiteSpace(commandName))
+			return null;
+
+		if (Path.IsPathRooted(commandName))
+			return File.Exists(commandName) ? commandName : null;
+
+		var pathEnv = Environment.GetEnvironmentVariable("PATH");
+		if (string.IsNullOrWhiteSpace(pathEnv))
+			return null;
+
+		var extensions = GetPathExtensions(commandName);
+		foreach (var directory in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+		{
+			foreach (var extension in extensions)
+			{
+				var candidate = Path.Combine(directory, commandName + extension);
+				if (File.Exists(candidate))
+					return candidate;
+			}
+		}
+
+		return null;
+	}
+
+	private static string[] GetPathExtensions(string commandName)
+	{
+		if (!OperatingSystem.IsWindows() || Path.HasExtension(commandName))
+			return [""];
+
+		var pathExt = Environment.GetEnvironmentVariable("PATHEXT");
+		if (string.IsNullOrWhiteSpace(pathExt))
+			return [".exe", ".cmd", ".bat", ".com"];
+
+		return pathExt
+			.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+			.Select(ext => ext.StartsWith('.') ? ext : "." + ext)
+			.Prepend("")
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToArray();
 	}
 
 	private static bool IsUnixExecutable(string path)

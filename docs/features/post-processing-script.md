@@ -42,7 +42,7 @@ These environment variables are also set:
 | `LIBATION_ASIN` | The book's Audible product id |
 | `LIBATION_TITLE` | The book's title, including subtitle when it has one |
 
-On Windows, `.bat` / `.cmd` files are run with `cmd.exe`, and `.ps1` files are run with PowerShell. On macOS and Linux, executable files and shebang scripts are started directly.
+On Windows, `.bat` / `.cmd` files are run with `cmd.exe`, `.ps1` files are run with PowerShell, and `.py` files are run with the Python launcher (`py -3`) or with `python` / `python3` on PATH. On macOS and Linux, executable files and shebang scripts are started directly, including a venv shebang such as `#!/path/to/venv/bin/python3`. A `.py` file with neither the executable bit nor a shebang is run with `python3`, or with `python` if `python3` is not available.
 
 ## Failures
 
