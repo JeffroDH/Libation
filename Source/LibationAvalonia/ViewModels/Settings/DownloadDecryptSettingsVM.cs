@@ -28,6 +28,7 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 		InProgressDirectory = config.InProgress;
 		UseCoverAsFolderIcon = config.UseCoverAsFolderIcon;
 		SaveMetadataToFile = config.SaveMetadataToFile;
+		PostProcessingScript = config.PostProcessingScript ?? "";
 
 		_dailyDownloadLimit = DailyDownloadLimitScopes.SingleOrDefault(s => s.Value == config.DailyDownloadLimit) ?? DailyDownloadLimitScopes[0];
 		_dailyDownloadLimitQuantity = config.DailyDownloadLimitQuantity;
@@ -59,6 +60,7 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 
 		config.UseCoverAsFolderIcon = UseCoverAsFolderIcon;
 		config.SaveMetadataToFile = SaveMetadataToFile;
+		config.PostProcessingScript = string.IsNullOrWhiteSpace(PostProcessingScript) ? null : PostProcessingScript.Trim();
 
 		config.DailyDownloadLimit = DailyDownloadLimit?.Value ?? config.DailyDownloadLimit;
 		config.DailyDownloadLimitQuantity = DailyDownloadLimitQuantity;
@@ -121,6 +123,8 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 
 	public string UseCoverAsFolderIconText { get; } = Configuration.GetDescription(nameof(Configuration.UseCoverAsFolderIcon));
 	public string SaveMetadataToFileText { get; } = Configuration.GetDescription(nameof(Configuration.SaveMetadataToFile));
+	public string PostProcessingScriptText { get; } = Configuration.GetDescription(nameof(Configuration.PostProcessingScript));
+	public string PostProcessingScriptTip { get; } = Configuration.GetHelpText(nameof(Configuration.PostProcessingScript));
 	public string BadBookGroupboxText { get; } = Configuration.GetDescription(nameof(Configuration.BadBook));
 	public string BadBookAskText { get; } = Configuration.BadBookAction.Ask.GetDescription() ?? nameof(Configuration.BadBookAction.Ask);
 	public string BadBookAbortText { get; } = Configuration.BadBookAction.Abort.GetDescription() ?? nameof(Configuration.BadBookAction.Abort);
@@ -137,6 +141,7 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 	public string ChapterFileTemplate { get => _chapterFileTemplate; set { this.RaiseAndSetIfChanged(ref _chapterFileTemplate, value); } }
 	public bool UseCoverAsFolderIcon { get; set; }
 	public bool SaveMetadataToFile { get; set; }
+	public string PostProcessingScript { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
 
 	public bool BadBookAsk { get; set; }
 	public bool BadBookAbort { get; set; }

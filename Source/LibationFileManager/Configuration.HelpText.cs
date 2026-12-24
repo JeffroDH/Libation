@@ -180,6 +180,25 @@ public partial class Configuration
 			Settings > About has a "Check for Upgrade" button
 			that works either way.
 			""" },
+		{nameof(PostProcessingScript), """
+			Optional. After Libation finishes downloading and
+			decrypting a book (including cover art, cue sheet,
+			metadata, and PDF when those are enabled), it runs
+			this script once for that book.
+
+			The book's output folder is passed as the first
+			argument. These environment variables are also set:
+
+			LIBATION_BOOK_DIR
+			LIBATION_AUDIO_FILE
+			LIBATION_METADATA_FILE
+			LIBATION_ASIN
+			LIBATION_TITLE
+
+			Leave this blank to disable. A missing, failing, or
+			timed-out script is logged and does not change the
+			book's liberated status.
+			""" },
 		{nameof(CheckForPreRelease), """
 			When enabled, Libation checks for pre-release
 			versions including alphas, betas, and

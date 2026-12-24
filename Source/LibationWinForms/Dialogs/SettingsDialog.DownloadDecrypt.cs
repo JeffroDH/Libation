@@ -5,6 +5,7 @@ using LibationUiBase;
 using System;
 using System.IO;
 using System.Linq;
+using System.Windows.Forms;
 
 namespace LibationWinForms.Dialogs;
 
@@ -38,6 +39,11 @@ public partial class SettingsDialog
 		badBookIgnoreRb.Text = Configuration.BadBookAction.Ignore.GetDescription();
 		useCoverAsFolderIconCb.Text = desc(nameof(config.UseCoverAsFolderIcon));
 		saveMetadataToFileCbox.Text = desc(nameof(config.SaveMetadataToFile));
+		postProcessingScriptGb.Text = "Post-processing script";
+		postProcessingScriptDescLbl.Text = desc(nameof(config.PostProcessingScript));
+		toolTip.SetToolTip(postProcessingScriptDescLbl, Configuration.GetHelpText(nameof(config.PostProcessingScript)));
+		toolTip.SetToolTip(postProcessingScriptTb, Configuration.GetHelpText(nameof(config.PostProcessingScript)));
+		postProcessingScriptTb.Text = config.PostProcessingScript ?? "";
 
 		inProgressSelectControl.SetDirectoryItems(new()
 		{
@@ -159,5 +165,35 @@ public partial class SettingsDialog
 		config.ChapterFileTemplate = chapterFileTemplateTb.Text;
 		config.UseCoverAsFolderIcon = useCoverAsFolderIconCb.Checked;
 		config.SaveMetadataToFile = saveMetadataToFileCbox.Checked;
+		config.PostProcessingScript = string.IsNullOrWhiteSpace(postProcessingScriptTb.Text) ? null : postProcessingScriptTb.Text.Trim();
 	}
+
+	private void postProcessingScriptBrowseBtn_Click(object sender, EventArgs e)
+	{
+		using var dialog = new OpenFileDialog
+		{
+			Title = "Select post-processing script",
+			Filter = "Scripts and programs|*.bat;*.cmd;*.ps1;*.exe;*.sh;*.py|All files (*.*)|*.*",
+			CheckFileExists = true
+		};
+
+		if (!string.IsNullOrWhiteSpace(postProcessingScriptTb.Text))
+		{
+			try
+			{
+				dialog.InitialDirectory = Path.GetDirectoryName(postProcessingScriptTb.Text);
+				dialog.FileName = Path.GetFileName(postProcessingScriptTb.Text);
+			}
+			catch (Exception)
+			{
+				// A hand-typed path that is not a valid filesystem path should not block browsing.
+			}
+		}
+
+		if (dialog.ShowDialog(this) == DialogResult.OK)
+			postProcessingScriptTb.Text = dialog.FileName;
+	}
+
+	private void postProcessingScriptClearBtn_Click(object sender, EventArgs e)
+		=> postProcessingScriptTb.Text = "";
 }

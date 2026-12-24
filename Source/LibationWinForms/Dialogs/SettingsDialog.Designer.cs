@@ -92,6 +92,11 @@ namespace LibationWinForms.Dialogs
 			tab3DownloadDecrypt = new System.Windows.Forms.TabPage();
 			saveMetadataToFileCbox = new System.Windows.Forms.CheckBox();
 			useCoverAsFolderIconCb = new System.Windows.Forms.CheckBox();
+			postProcessingScriptGb = new System.Windows.Forms.GroupBox();
+			postProcessingScriptDescLbl = new System.Windows.Forms.Label();
+			postProcessingScriptTb = new System.Windows.Forms.TextBox();
+			postProcessingScriptBrowseBtn = new System.Windows.Forms.Button();
+			postProcessingScriptClearBtn = new System.Windows.Forms.Button();
 			inProgressFilesGb = new System.Windows.Forms.GroupBox();
 			inProgressSelectControl = new DirectoryOrCustomSelectControl();
 			customFileNamingGb = new System.Windows.Forms.GroupBox();
@@ -185,6 +190,7 @@ namespace LibationWinForms.Dialogs
 			booksGb.SuspendLayout();
 			tab2ImportLibrary.SuspendLayout();
 			tab3DownloadDecrypt.SuspendLayout();
+			postProcessingScriptGb.SuspendLayout();
 			inProgressFilesGb.SuspendLayout();
 			customFileNamingGb.SuspendLayout();
 			tab4AudioFileOptions.SuspendLayout();
@@ -878,6 +884,7 @@ namespace LibationWinForms.Dialogs
 			// 
 			tab3DownloadDecrypt.AutoScroll = true;
 			tab3DownloadDecrypt.BackColor = System.Drawing.SystemColors.Window;
+			tab3DownloadDecrypt.Controls.Add(postProcessingScriptGb);
 			tab3DownloadDecrypt.Controls.Add(saveMetadataToFileCbox);
 			tab3DownloadDecrypt.Controls.Add(useCoverAsFolderIconCb);
 			tab3DownloadDecrypt.Controls.Add(inProgressFilesGb);
@@ -911,6 +918,59 @@ namespace LibationWinForms.Dialogs
 			useCoverAsFolderIconCb.TabIndex = 22;
 			useCoverAsFolderIconCb.Text = "[UseCoverAsFolderIcon desc]";
 			useCoverAsFolderIconCb.UseVisualStyleBackColor = true;
+			// 
+			// postProcessingScriptGb
+			// 
+			postProcessingScriptGb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			postProcessingScriptGb.Controls.Add(postProcessingScriptClearBtn);
+			postProcessingScriptGb.Controls.Add(postProcessingScriptBrowseBtn);
+			postProcessingScriptGb.Controls.Add(postProcessingScriptTb);
+			postProcessingScriptGb.Controls.Add(postProcessingScriptDescLbl);
+			postProcessingScriptGb.Location = new System.Drawing.Point(6, 578);
+			postProcessingScriptGb.Name = "postProcessingScriptGb";
+			postProcessingScriptGb.Size = new System.Drawing.Size(808, 88);
+			postProcessingScriptGb.TabIndex = 23;
+			postProcessingScriptGb.TabStop = false;
+			postProcessingScriptGb.Text = "Post-processing script";
+			// 
+			// postProcessingScriptDescLbl
+			// 
+			postProcessingScriptDescLbl.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			postProcessingScriptDescLbl.Location = new System.Drawing.Point(8, 22);
+			postProcessingScriptDescLbl.Name = "postProcessingScriptDescLbl";
+			postProcessingScriptDescLbl.Size = new System.Drawing.Size(792, 18);
+			postProcessingScriptDescLbl.TabIndex = 0;
+			postProcessingScriptDescLbl.Text = "[PostProcessingScript desc]";
+			// 
+			// postProcessingScriptTb
+			// 
+			postProcessingScriptTb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			postProcessingScriptTb.Location = new System.Drawing.Point(8, 48);
+			postProcessingScriptTb.Name = "postProcessingScriptTb";
+			postProcessingScriptTb.Size = new System.Drawing.Size(620, 23);
+			postProcessingScriptTb.TabIndex = 1;
+			// 
+			// postProcessingScriptBrowseBtn
+			// 
+			postProcessingScriptBrowseBtn.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+			postProcessingScriptBrowseBtn.Location = new System.Drawing.Point(634, 47);
+			postProcessingScriptBrowseBtn.Name = "postProcessingScriptBrowseBtn";
+			postProcessingScriptBrowseBtn.Size = new System.Drawing.Size(80, 25);
+			postProcessingScriptBrowseBtn.TabIndex = 2;
+			postProcessingScriptBrowseBtn.Text = "Browse";
+			postProcessingScriptBrowseBtn.UseVisualStyleBackColor = true;
+			postProcessingScriptBrowseBtn.Click += postProcessingScriptBrowseBtn_Click;
+			// 
+			// postProcessingScriptClearBtn
+			// 
+			postProcessingScriptClearBtn.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+			postProcessingScriptClearBtn.Location = new System.Drawing.Point(720, 47);
+			postProcessingScriptClearBtn.Name = "postProcessingScriptClearBtn";
+			postProcessingScriptClearBtn.Size = new System.Drawing.Size(80, 25);
+			postProcessingScriptClearBtn.TabIndex = 3;
+			postProcessingScriptClearBtn.Text = "Clear";
+			postProcessingScriptClearBtn.UseVisualStyleBackColor = true;
+			postProcessingScriptClearBtn.Click += postProcessingScriptClearBtn_Click;
 			// 
 			// inProgressFilesGb
 			// 
@@ -1870,6 +1930,8 @@ namespace LibationWinForms.Dialogs
 			tab2ImportLibrary.PerformLayout();
 			tab3DownloadDecrypt.ResumeLayout(false);
 			tab3DownloadDecrypt.PerformLayout();
+			postProcessingScriptGb.ResumeLayout(false);
+			postProcessingScriptGb.PerformLayout();
 			inProgressFilesGb.ResumeLayout(false);
 			inProgressFilesGb.PerformLayout();
 			customFileNamingGb.ResumeLayout(false);
@@ -2011,6 +2073,11 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.Label fileDownloadQualityLbl;
 		private System.Windows.Forms.CheckBox combineNestedChapterTitlesCbox;
 		private System.Windows.Forms.CheckBox saveMetadataToFileCbox;
+		private System.Windows.Forms.GroupBox postProcessingScriptGb;
+		private System.Windows.Forms.Label postProcessingScriptDescLbl;
+		private System.Windows.Forms.TextBox postProcessingScriptTb;
+		private System.Windows.Forms.Button postProcessingScriptBrowseBtn;
+		private System.Windows.Forms.Button postProcessingScriptClearBtn;
 		private System.Windows.Forms.TrackBar gridScaleFactorTbar;
 		private System.Windows.Forms.TrackBar gridFontScaleFactorTbar;
 		private System.Windows.Forms.Label gridScaleFactorLbl;

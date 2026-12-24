@@ -112,6 +112,9 @@ public partial class Configuration
 	[Description("Save audiobook metadata to metadata.json")]
 	public bool SaveMetadataToFile { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
+	[Description("Optional script to run after each audiobook finishes downloading. Leave blank to disable.")]
+	public string? PostProcessingScript { get => GetString(); set => SetString(value); }
+
 	[Description("Book display grid size")]
 	public float GridScaleFactor { get => float.Min(2, float.Max(0.5f, GetNonString(defaultValue: 1f))); set => SetNonString(value); }
 

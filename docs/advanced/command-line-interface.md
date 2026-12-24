@@ -177,6 +177,8 @@ libationcli liberate
 
 If Audiobookshelf auto-upload is enabled in Settings, `liberate` also uploads each liberated book after download/decrypt (and PDF). See [Audiobookshelf Auto-Upload](/docs/features/audiobookshelf). The separate `convert` command does not upload. To upload books that were already liberated, use [`abs upload`](#upload-already-liberated-books-to-audiobookshelf).
 
+If `PostProcessingScript` is set in Settings, `liberate` also runs that script once after each successfully liberated book. See [Post-processing script](/docs/features/post-processing-script).
+
 Titles Audible has recently refused a license for are left out of the run and reported as one summary, rather than being requested again every time. So are the titles your last library scan did not find, which Audible will not license either. This matters most for a scheduled run. See [Retrying titles Audible refuses](/docs/features/retrying-refused-downloads); naming an ASIN or passing `--force` overrides both.
 
 The run covers both halves of "book and pdf backups": titles that need downloading, and titles whose audio you already have but whose PDF is missing. Before 13.7.9 it only did the first, so `liberate --pdf` was the only way to get a PDF for a title downloaded earlier.

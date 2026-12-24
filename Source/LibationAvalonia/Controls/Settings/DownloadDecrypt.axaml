@@ -8,7 +8,7 @@
 			 x:DataType="vm:DownloadDecryptSettingsVM"
              x:Class="LibationAvalonia.Controls.Settings.DownloadDecrypt">
 	
-	<Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+	<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
 		<controls:GroupBox
 			Grid.Row="0"
 			Margin="5"
@@ -250,5 +250,37 @@
 
 			</CheckBox>
 		</StackPanel>
+
+		<controls:GroupBox
+			Grid.Row="5"
+			Margin="5"
+			Label="Post-processing script">
+
+			<StackPanel Margin="0,5" Spacing="8">
+				<TextBlock
+					TextWrapping="Wrap"
+					ToolTip.Tip="{Binding PostProcessingScriptTip}"
+					Text="{Binding PostProcessingScriptText}" />
+
+				<Grid ColumnDefinitions="*,Auto,Auto">
+					<TextBox
+						Grid.Column="0"
+						Margin="0,0,8,0"
+						ToolTip.Tip="{Binding PostProcessingScriptTip}"
+						Text="{Binding PostProcessingScript, Mode=TwoWay}" />
+					<Button
+						Grid.Column="1"
+						Margin="0,0,8,0"
+						Padding="16,0"
+						Content="Browse"
+						Click="BrowsePostProcessingScriptButton_Click" />
+					<Button
+						Grid.Column="2"
+						Padding="16,0"
+						Content="Clear"
+						Click="ClearPostProcessingScriptButton_Click" />
+				</Grid>
+			</StackPanel>
+		</controls:GroupBox>
 	</Grid>
 </UserControl>

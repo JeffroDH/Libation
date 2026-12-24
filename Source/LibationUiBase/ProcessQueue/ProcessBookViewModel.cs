@@ -156,6 +156,7 @@ public class ProcessBookViewModel : ReactiveObject
 	public async Task<ProcessBookResult> ProcessOneAsync()
 	{
 		ProcessBookResult result = ProcessBookResult.None;
+		var downloadedBook = false;
 		try
 		{
 			// Run every queued step (decrypt, PDF, MP3, ...) in order so disk-full and other failures
@@ -163,7 +164,12 @@ public class ProcessBookViewModel : ReactiveObject
 			while (Processes.Count > 0)
 			{
 				var processable = CurrentProcessable;
+				var isDownloadDecrypt = processable is DownloadDecryptBook;
+				var downloadApplied = isDownloadDecrypt && processable.Validate(LibraryBook);
 				result = await ExecuteProcessableAsync(processable);
+
+				if (downloadApplied && result is ProcessBookResult.Success)
+					downloadedBook = true;
 
 				if (processable is ILicensedDownload { ObtainedLicense: { } license })
 					obtainedLicense = license;
@@ -174,6 +180,11 @@ public class ProcessBookViewModel : ReactiveObject
 				if (result is not ProcessBookResult.Success)
 					break;
 			}
+
+			// After decrypt, PDF, and upload so the script sees every file Libation wrote for this book.
+			// A later PDF or upload failure still leaves a liberated book, so the script still runs.
+			if (downloadedBook)
+				await PostProcessingScriptRunner.TryRunAsync(LibraryBook, Configuration);
 		}
 		finally
 		{

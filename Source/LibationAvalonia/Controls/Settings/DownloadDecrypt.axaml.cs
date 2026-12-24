@@ -1,10 +1,12 @@
 using Avalonia.Controls;
+using Avalonia.Platform.Storage;
 using FileManager;
 using LibationAvalonia.Dialogs;
 using LibationAvalonia.ViewModels.Settings;
 using LibationFileManager;
 using LibationFileManager.Templates;
 using LibationUiBase.Forms;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace LibationAvalonia.Controls.Settings;
@@ -50,6 +52,48 @@ public partial class DownloadDecrypt : UserControl
 		if (_viewModel is null) return;
 		var form = new EditReplacementChars(_viewModel.Config);
 		await form.ShowDialog<DialogResult>(this.GetParentWindow());
+	}
+
+	public async void BrowsePostProcessingScriptButton_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
+	{
+		if (_viewModel is null || this.GetParentWindow() is not Window window)
+			return;
+
+		var options = new FilePickerOpenOptions
+		{
+			Title = "Select post-processing script",
+			AllowMultiple = false,
+			FileTypeFilter =
+			[
+				new FilePickerFileType("Scripts and programs") { Patterns = ["*.bat", "*.cmd", "*.ps1", "*.exe", "*.sh", "*.py", "*"] },
+				new FilePickerFileType("All files") { Patterns = ["*"] }
+			]
+		};
+
+		if (!string.IsNullOrWhiteSpace(_viewModel.PostProcessingScript))
+		{
+			try
+			{
+				var directory = System.IO.Path.GetDirectoryName(_viewModel.PostProcessingScript);
+				if (!string.IsNullOrWhiteSpace(directory))
+					options.SuggestedStartLocation = await window.StorageProvider.TryGetFolderFromPathAsync(directory);
+			}
+			catch (System.Exception)
+			{
+				// A hand-typed path that is not a valid filesystem path should not block browsing.
+			}
+		}
+
+		var selectedFiles = await window.StorageProvider.OpenFilePickerAsync(options);
+		var selectedFile = selectedFiles.SingleOrDefault()?.TryGetLocalPath();
+		if (selectedFile is not null)
+			_viewModel.PostProcessingScript = selectedFile;
+	}
+
+	public void ClearPostProcessingScriptButton_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
+	{
+		if (_viewModel is not null)
+			_viewModel.PostProcessingScript = "";
 	}
 
 

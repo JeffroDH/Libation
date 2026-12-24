@@ -222,6 +222,9 @@ public class LiberateOptions : ProcessableOptionsBase
 		}
 
 		uploadToAudiobookshelf.TryProcessAsync(libraryBook).GetAwaiter().GetResult();
+
+		// After decrypt, PDF, and upload so the script sees every file Libation wrote for this book.
+		PostProcessingScriptRunner.TryRunAsync(libraryBook, Configuration.Instance).GetAwaiter().GetResult();
 	}
 
 	private void PrepareBookForLiberate(LibraryBook lb, bool isTargetedRun)
