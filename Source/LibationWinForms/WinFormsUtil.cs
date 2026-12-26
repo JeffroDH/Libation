@@ -17,7 +17,16 @@ internal static class WinFormsUtil
 
 		try
 		{
-			return ImageReader.ToImage(picture);
+			var image = ImageReader.ToImage(picture);
+			if (defaultSize is PictureSize.Native || (int)defaultSize <= 0)
+				return image;
+
+			var targetSize = (int)defaultSize;
+			if (image.Width <= targetSize && image.Height <= targetSize)
+				return image;
+
+			using (image)
+				return ResizeImage(image, targetSize);
 		}
 		catch
 		{
@@ -32,6 +41,27 @@ internal static class WinFormsUtil
 				defaultImage = new Bitmap(ms);
 			}
 			return defaultImage;
+		}
+	}
+
+	private static Bitmap ResizeImage(Image image, int targetSize)
+	{
+		var scale = Math.Min((double)targetSize / image.Width, (double)targetSize / image.Height);
+		var width = Math.Max(1, (int)Math.Round(image.Width * scale));
+		var height = Math.Max(1, (int)Math.Round(image.Height * scale));
+
+		var resized = new Bitmap(width, height);
+		try
+		{
+			using var graphics = Graphics.FromImage(resized);
+			graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+			graphics.DrawImage(image, 0, 0, width, height);
+			return resized;
+		}
+		catch
+		{
+			resized.Dispose();
+			throw;
 		}
 	}
 

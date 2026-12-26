@@ -165,7 +165,7 @@ public class LibationSetup
 
 		try
 		{
-			WriteDefaultSettingsFile(Files.SettingsFilePath);
+			WriteDefaultSettingsFile(Files.SettingsFilePath, await GetDefaultBooksParentAsync());
 			return Files.SettingsAreValid;
 		}
 		catch (Exception ex)
@@ -228,9 +228,33 @@ public class LibationSetup
 		}
 	}
 
-	private void WriteDefaultSettingsFile(string settingsFilePath)
+	private async Task<string> GetDefaultBooksParentAsync()
 	{
-		var booksParent = Configuration.IsWindows ? Files.Location.Path : Configuration.MyMusic;
+		if (Configuration.IsWindows)
+			return Files.Location.Path;
+
+		if (await FinishesInTimeAsync(CheckMusicFolder, MusicFolderTimeout))
+			return Configuration.MyMusic;
+
+		StartupLog.Warning($"The music folder did not respond. Using {Configuration.UserProfile} for the default Books location");
+		return Configuration.UserProfile;
+	}
+
+	/// <summary>
+	/// Without DoNotVerify, .NET checks that the music folder can be read. On macOS that check can block forever, and a
+	/// Books folder in there would be unusable. See issue #2322.
+	/// </summary>
+	internal Action CheckMusicFolder { get; init; } = () => Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+	internal TimeSpan MusicFolderTimeout { get; init; } = TimeSpan.FromSeconds(5);
+
+	private static async Task<bool> FinishesInTimeAsync(Action action, TimeSpan timeout)
+	{
+		var task = Task.Run(action);
+		return await Task.WhenAny(task, Task.Delay(timeout)) == task;
+	}
+
+	private static void WriteDefaultSettingsFile(string settingsFilePath, string booksParent)
+	{
 		var jObj = new JObject
 		{
 			{ nameof(Configuration.Books), Path.Combine(booksParent, nameof(Configuration.Books)) }

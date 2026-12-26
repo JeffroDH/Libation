@@ -380,7 +380,8 @@ public static class LibationScaffolding
 			config.CheckForUpgradesAtStartup,
 			config.UseCoverAsFolderIcon,
 			config.LibationFiles,
-			AudibleFileStorage.BooksDirectory,
+			// The setting, not AudibleFileStorage.BooksDirectory: that one creates the folder, and this runs on the UI thread
+			BooksDirectory = config.Books,
 
 			config.InProgress,
 
@@ -399,9 +400,6 @@ public static class LibationScaffolding
 
 	private static void wireUpSystemEvents(Configuration configuration)
 	{
-		LibraryCommands.LibrarySizeChanged += (_, libraryBooks)
-			=> SearchEngineCommands.OnLibrarySizeChanged(libraryBooks);
-
 		LibraryCommands.BookUserDefinedItemCommitted += (_, books)
 			=> SearchEngineCommands.OnBookUserDefinedItemCommitted(books);
 
@@ -430,7 +428,7 @@ public static class LibationScaffolding
 		if (releaseResult.ReleaseVersion <= BuildVersion)
 			return new VersionCheckResult(VersionCheckOutcome.UpToDate);
 
-		if (releaseResult.Release is null || releaseResult.Asset is null)
+		if (releaseResult.Release is null || (releaseResult.Asset is null && !releaseResult.OfferReleasePage))
 			return new VersionCheckResult(VersionCheckOutcome.UnableToDetermine);
 
 		// we have an update
@@ -451,20 +449,31 @@ public static class LibationScaffolding
 		public NuGetVersion ReleaseVersion { get; }
 		public Octokit.Release? Release { get; }
 		public Octokit.ReleaseAsset? Asset { get; }
+		/// <summary>Flatpak has no release package to match: offer the GitHub release page instead.</summary>
+		public bool OfferReleasePage { get; }
 		public bool IsPrerelease => Release?.Prerelease ?? false;
-		public GitHubReleaseResult(NuGetVersion releaseVersion, Octokit.Release? latest = null, Octokit.ReleaseAsset? asset = null)
+		public GitHubReleaseResult(NuGetVersion releaseVersion, Octokit.Release? latest = null, Octokit.ReleaseAsset? asset = null, bool offerReleasePage = false)
 		{
 			ReleaseVersion = releaseVersion;
 			Release = latest;
 			Asset = asset;
+			OfferReleasePage = offerReleasePage;
 		}
 
 		public UpgradeProperties ToUpgradeProperties()
-			=> Release is null || Asset is null ? throw new InvalidOperationException("Cannot convert to UpgradeProperties without Release and Asset")
-				: new UpgradeProperties(
+			=> Release is null || (Asset is null && !OfferReleasePage) ? throw new InvalidOperationException("Cannot convert to UpgradeProperties without Release and Asset")
+				: Asset is not null
+				? new UpgradeProperties(
 					Asset.BrowserDownloadUrl,
 					Release.HtmlUrl,
 					Asset.Name,
+					ReleaseVersion,
+					Release.Body,
+					IsPrerelease)
+				: new UpgradeProperties(
+					Release.HtmlUrl,
+					Release.HtmlUrl,
+					$"{Release.TagName} release page on GitHub",
 					ReleaseVersion,
 					Release.Body,
 					IsPrerelease);
@@ -535,6 +544,15 @@ public static class LibationScaffolding
 
 		if (releaseVersion <= BuildVersion)
 			return new GitHubReleaseResult(releaseVersion);
+
+		if (Configuration.IsRunningUnderFlatpak)
+		{
+			// A Flatpak install has no package asset on the release page: the bundle is built by the
+			// Flatpak workflow and updated through Flatpak. Offer the release page instead of matching
+			// a .deb/.rpm (the release index has no Flatpak entry, and the Linux fallback would pick _RPM).
+			Log.Logger.Information("Flatpak sandbox: offering the GitHub release page instead of a package asset.");
+			return new GitHubReleaseResult(releaseVersion, latestRelease, offerReleasePage: true);
+		}
 
 		//Download the release index
 		var bts = await gitHubClient.Repository.Content.GetRawContent(ownerAccount, repoName, ".releaseindex.json");

@@ -2,6 +2,7 @@
 using CommandLine;
 using DataLayer;
 using Dinah.Core;
+using LibationFileManager;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,6 +69,12 @@ public class SetDownloadStatusOptions : OptionsBase
 
 			var num = await libraryBooks.UpdateBookStatusAsync(status);
 			Console.WriteLine($"Set LiberatedStatus to '{status}' on {"book".PluralizeWithCount(num)}");
+		}
+		// Without the folder every book would look missing and be downloaded again
+		else if (SetPending && AudibleFileStorage.BooksDirectory is null)
+		{
+			Console.Error.WriteLine($"Error: can't open the Books directory, so missing books can't be told apart: {Configuration.Instance.Books}");
+			Environment.ExitCode = (int)ExitCode.RunTimeError;
 		}
 		else
 		{

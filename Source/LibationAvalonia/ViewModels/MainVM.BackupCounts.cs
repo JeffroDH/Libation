@@ -130,8 +130,20 @@ partial class MainVM
 		if (Configuration.Instance.AutoDownloadEpisodes
 			&& stats.PendingBooks + stats.pdfsNotDownloaded > 0)
 		{
+			IEnumerable<LibraryBook> libraryBooks;
+			try
+			{
+				libraryBooks = stats.GetLibraryBooks();
+			}
+			catch (System.Exception ex)
+			{
+				// Unhandled here for the same reason as above. The next count tries again.
+				Serilog.Log.Logger.Error(ex, "Failed to load the library for automatic downloads");
+				return;
+			}
+
 			// RunWorkerCompleted has no SynchronizationContext; queue items require the UI thread.
-			await Dispatcher.UIThread.InvokeAsync(async () => await BackupAllBooksAsync(stats.LibraryBooks, notifyIfNothingQueued: false));
+			await Dispatcher.UIThread.InvokeAsync(async () => await BackupAllBooksAsync(libraryBooks, notifyIfNothingQueued: false));
 		}
 	}
 }

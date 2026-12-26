@@ -10,8 +10,8 @@ public class SeriesBook
 	public string? Order { get; private set; }
 	public float Index => StringLib.ExtractFirstNumber(Order);
 
-	public Series Series { get; private set; }
-	public Book Book { get; private set; }
+	public Series Series { get; internal set; }
+	public Book Book { get; internal set; }
 
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 	private SeriesBook() { }

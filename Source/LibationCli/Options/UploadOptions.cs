@@ -13,6 +13,9 @@ namespace LibationCli;
 	+ "Books are never re-downloaded and local files are never deleted.")]
 public class AbsUploadOptions : ProcessableOptionsBase
 {
+	/// <summary>An upload is a courtesy step: its failures are listed in the summary, and the command exits 0 either way.</summary>
+	protected override bool FailedTitlesFailTheRun => false;
+
 	protected override async Task ProcessAsync()
 	{
 		if (AudibleFileStorage.BooksDirectory is null)
@@ -22,7 +25,7 @@ public class AbsUploadOptions : ProcessableOptionsBase
 			return;
 		}
 
-		var configErrors = GetAudiobookshelfConfigurationErrors();
+		var configErrors = UploadToAudiobookshelf.GetConfigurationErrors(Configuration.Instance);
 		if (configErrors.Count > 0)
 		{
 			Console.Error.WriteLine("Audiobookshelf is not fully configured:");
@@ -58,29 +61,6 @@ public class AbsUploadOptions : ProcessableOptionsBase
 		PrintSummary(outcomes, candidates, notFound);
 	}
 
-	/// <summary>
-	/// Without this check every book fails <see cref="UploadToAudiobookshelf.Validate"/> and the
-	/// run looks like a silent no-op.
-	/// </summary>
-	private static List<string> GetAudiobookshelfConfigurationErrors()
-	{
-		var config = Configuration.Instance;
-		var errors = new List<string>();
-
-		if (!config.AudiobookshelfEnabled)
-			errors.Add("Audiobookshelf upload is turned off.");
-		if (string.IsNullOrWhiteSpace(config.AudiobookshelfServerUrl))
-			errors.Add("Server URL is not set.");
-		if (string.IsNullOrWhiteSpace(config.AudiobookshelfApiToken))
-			errors.Add("API token is not set.");
-		if (string.IsNullOrWhiteSpace(config.AudiobookshelfLibraryId))
-			errors.Add("No library is selected.");
-		if (string.IsNullOrWhiteSpace(config.AudiobookshelfFolderId))
-			errors.Add("No folder is selected.");
-
-		return errors;
-	}
-
 	private static void PrintSummary(Dictionary<UploadToAudiobookshelf.UploadOutcome, int> outcomes, int candidates, int notFound)
 	{
 		int count(UploadToAudiobookshelf.UploadOutcome outcome) => outcomes.GetValueOrDefault(outcome);
@@ -94,6 +74,7 @@ public class AbsUploadOptions : ProcessableOptionsBase
 		Console.WriteLine($"  already on server: {count(UploadToAudiobookshelf.UploadOutcome.AlreadyExists)}");
 		Console.WriteLine($"  no files found:    {count(UploadToAudiobookshelf.UploadOutcome.NoFilesFound)}");
 		Console.WriteLine($"  failed:            {count(UploadToAudiobookshelf.UploadOutcome.Failed)}");
+		Console.WriteLine($"  cancelled:         {count(UploadToAudiobookshelf.UploadOutcome.Cancelled)}");
 		Console.WriteLine($"  skipped:           {skipped}");
 	}
 }

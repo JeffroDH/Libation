@@ -25,7 +25,7 @@ public static class FolderPickerInitialPath
 		try
 		{
 			LongPath longPath = path;
-			if (!Directory.Exists(longPath))
+			if (DirectoryCreator.IsNotResponding(longPath) || !Directory.Exists(longPath))
 				return null;
 
 			var forPicker = ToOsFolderPickerPath(longPath.Path);

@@ -14,9 +14,16 @@ public class LibraryBookImporter : ItemsImporterBase
 
 	private BookImporter bookImporter { get; }
 
-	public LibraryBookImporter(LibationContext context) : base(context)
+	private IReadOnlySet<string> incompleteAccountIds { get; }
+
+	/// <param name="incompleteAccountIds">
+	/// Accounts that could not be read completely. A book may still be available there, so none of their existing
+	/// books are marked absent.
+	/// </param>
+	public LibraryBookImporter(LibationContext context, IReadOnlySet<string> incompleteAccountIds) : base(context)
 	{
 		bookImporter = new BookImporter(DbContext);
+		this.incompleteAccountIds = incompleteAccountIds;
 	}
 
 	protected override int DoImport(IEnumerable<ImportItem> importItems)
@@ -57,6 +64,10 @@ public class LibraryBookImporter : ItemsImporterBase
 				continue;
 			if (existingEntries.TryGetValue(item.DtoItem.ProductId, out LibraryBook? existing))
 			{
+				//An account that was not completely read may have an available copy, which tieBreak would have picked
+				if (isUnavailable(item) && (incompleteAccountIds.Contains(item.AccountId) || incompleteAccountIds.Contains(existing.Account)))
+					continue;
+
 				if (existing.Account != item.AccountId)
 				{
 					//Book is absent from the existing LibraryBook's account. Use the alternate account.
@@ -90,8 +101,8 @@ public class LibraryBookImporter : ItemsImporterBase
 			existing.SetIsAudiblePlus(item.DtoItem.IsAyce is true);
 		}
 
-		var scannedAccounts = importItems.Select(i => i.AccountId).Distinct().ToHashSet();
-		var allInScannedAccounts = DbContext.LibraryBooks.Where(lb => scannedAccounts.Contains(lb.Account)).ToArray();
+		var completelyScannedAccounts = importItems.Select(i => i.AccountId).Except(incompleteAccountIds).ToHashSet();
+		var allInCompletelyScannedAccounts = DbContext.LibraryBooks.Where(lb => completelyScannedAccounts.Contains(lb.Account)).ToArray();
 
 		if (bookImporter.LoadedEntireLibrary)
 		{
@@ -100,14 +111,14 @@ public class LibraryBookImporter : ItemsImporterBase
 			//Books table. In this case, the Books property will still be null we should also mark those
 			//LibraryBooks as absent.
 			//Find LibraryBooks which have a Book but weren't found in the import, and mark them as absent.
-			foreach (var absentBook in allInScannedAccounts.Where(lb => lb.Book?.AudibleProductId is not string asin || !uniqueImportItems.ContainsKey(asin)))
+			foreach (var absentBook in allInCompletelyScannedAccounts.Where(lb => lb.Book?.AudibleProductId is not string asin || !uniqueImportItems.ContainsKey(asin)))
 				absentBook.AbsentFromLastScan = true;
 		}
 		else
 		{
 			//If an existing Book wasn't found in the import, the owning LibraryBook's Book will be null.
-			//Only change AbsentFromLastScan for LibraryBooks of accounts that were scanned.
-			foreach (var nullBook in allInScannedAccounts.Where(lb => lb.Book is null && lb.Account.In(scannedAccounts)))
+			//Only change AbsentFromLastScan for LibraryBooks of accounts that were completely scanned.
+			foreach (var nullBook in allInCompletelyScannedAccounts.Where(lb => lb.Book is null && lb.Account.In(completelyScannedAccounts)))
 				nullBook.AbsentFromLastScan = true;
 		}
 

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace ApplicationServices;
 
@@ -17,6 +18,22 @@ public static class SearchEngineCommands
 	public static SearchResultSet Search(string searchString) => performSafeQuery(e =>
 		e.Search(searchString)
 	);
+
+	/// <summary>
+	/// The first search of a session checks the whole index and repairs it if needed. Doing that before the user
+	/// searches spares them the wait.
+	/// </summary>
+	public static Task PrepareAsync() => Task.Run(() =>
+	{
+		try
+		{
+			Search($"{SearchEngine._ID_}:none");
+		}
+		catch (Exception ex)
+		{
+			Log.Warning(ex, "Could not prepare the search index.");
+		}
+	});
 
 	private static T performSafeQuery<T>(Func<SearchEngine, T> func)
 	{
@@ -42,7 +59,10 @@ public static class SearchEngineCommands
 		}
 	}
 
-	/// <summary>Set once the index has been measured against the library, so the check costs one query per run.</summary>
+	/// <summary>
+	/// Set once the index has been measured against the library, so the check costs one query per run. Cleared when
+	/// an update fails.
+	/// </summary>
 	private static bool indexCounted;
 
 	/// <summary>
@@ -54,9 +74,8 @@ public static class SearchEngineCommands
 	/// like the negated filter working correctly. Reported as issue #1989.
 	/// </para>
 	/// <para>
-	/// Nothing else notices: the index is only ever written as a whole, and <see cref="tryUpdate"/>
-	/// deliberately swallows a rebuild that fails so a bad index cannot fail a good scan. A short index
-	/// therefore stays short until something happens to change the library again.
+	/// Nothing else notices: an edit only writes the edited books, and <see cref="tryUpdate"/> deliberately
+	/// swallows a rebuild that fails so a bad index cannot fail a good scan. It has the next search check again.
 	/// </para>
 	/// </summary>
 	private static void repairShortIndex(SearchEngine engine)
@@ -74,6 +93,15 @@ public static class SearchEngineCommands
 			// no index yet, or one too damaged to read. Both already have their own recovery.
 			if (indexed < 0)
 				return;
+
+			if (!engine.IsIndexSchemaCurrent())
+			{
+				Log.Information("Search index was built with older field rules; rebuilding.");
+				var schemaFailures = fullReIndex(engine);
+				if (schemaFailures > 0)
+					Log.Error("{Failures} book(s) could not be added to the search index. Search cannot find them, and a negated filter hides them.", schemaFailures);
+				return;
+			}
 
 			var expected = DbContexts.GetIndexableBookCount();
 
@@ -106,9 +134,13 @@ public static class SearchEngineCommands
 	#region Update
 	private static bool isUpdating;
 
-	/// <summary>Updates the index after books were added to or removed from the library.</summary>
+	/// <summary>Rebuilds the index after a scan, which can change any book.</summary>
 	public static void OnLibrarySizeChanged(List<LibraryBook> libraryBooks)
 		=> tryUpdate(() => FullReIndex(libraryBooks));
+
+	/// <summary>Updates the index after these books, and no others, were added to or removed from the library.</summary>
+	public static void OnBooksMoved(IEnumerable<LibraryBook> books)
+		=> tryUpdate(() => UpdateBooks(books));
 
 	/// <summary>Updates the index after book details, tags or statuses were committed.</summary>
 	public static void OnBookUserDefinedItemCommitted(IEnumerable<LibraryBook> books)
@@ -128,35 +160,31 @@ public static class SearchEngineCommands
 		}
 		catch (Exception ex)
 		{
+			indexCounted = false;
 			Log.Error(ex, "Failed to update the search index. Library changes are saved; search and filter results may be stale until the next update succeeds.");
 			UpdateFailed?.Invoke(null, ex);
 		}
 	}
 
+	/// <summary>Makes the entries of these books match the database. A book that is no longer in the library loses its entry.</summary>
 	public static void UpdateBooks(IEnumerable<LibraryBook> books)
-	{
-		// Semi-arbitrary. At some point it's more worth it to do a full re-index than to do one offs.
-		// I did not benchmark before choosing the number here
-		if (books.Count() > 15)
-			FullReIndex();
-		else
+		=> performSafeCommand(e =>
 		{
-			foreach (var book in books)
-				UpdateUserDefinedItems(book);
-		}
-	}
+			var saved = DbContexts.GetSavedBooks(books).WithoutParents().ToList();
+			var savedIds = saved.Select(lb => lb.Book.AudibleProductId).ToHashSet();
+			var ids = books.Select(lb => lb.Book.AudibleProductId).ToHashSet();
+
+			// An update replaces every entry with the same product id, so it loses the other copy of a book that is
+			// in the library twice.
+			if (DbContexts.GetBackupStates().Count(b => ids.Contains(b.AudibleProductId)) != savedIds.Count)
+				fullReIndex(e);
+			else
+				e.UpdateBooks(saved, ids.Except(savedIds));
+		});
 
 	public static void FullReIndex() => performSafeCommand(e => fullReIndex(e));
 	public static void FullReIndex(List<LibraryBook> libraryBooks)
 		=> performSafeCommand(se => fullReIndex(se, libraryBooks.WithoutParents()));
-
-	internal static void UpdateUserDefinedItems(LibraryBook book) => performSafeCommand(e =>
-		{
-			e.UpdateLiberatedStatus(book);
-			e.UpdateTags(book.Book.AudibleProductId, book.Book.UserDefinedItem.Tags);
-			e.UpdateUserRatings(book);
-		}
-	);
 
 	private static void performSafeCommand(Action<SearchEngine> action)
 	{

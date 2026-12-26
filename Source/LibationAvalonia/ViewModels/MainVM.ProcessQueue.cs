@@ -39,7 +39,11 @@ partial class MainVM
 			else if (libraryBooks.Count == 1 && libraryBooks[0].Book.AudioExists)
 			{
 				// liberated: open explorer to file
-				var filePath = AudibleFileStorage.Audio.GetPath(libraryBooks[0].Book.AudibleProductId);
+				// The queue has already told the user when the Books folder is unavailable
+				if (await Task.Run(() => AudibleFileStorage.BooksDirectory) is null)
+					return;
+
+				var filePath = await Task.Run(() => AudibleFileStorage.Audio.GetPath(libraryBooks[0].Book.AudibleProductId));
 				if (!Go.To.File(filePath?.ShortPathName))
 				{
 					var suffix = string.IsNullOrWhiteSpace(filePath) ? "" : $":\r\n{filePath}";
@@ -81,6 +85,19 @@ partial class MainVM
 		catch (Exception ex)
 		{
 			Serilog.Log.Logger.Error(ex, "An error occurred while handling the stop light button click for {libraryBook}", libraryBooks);
+		}
+	}
+
+	public async void UploadToAudiobookshelfClicked(LibraryBook[] libraryBooks)
+	{
+		try
+		{
+			if (await ProcessQueue.QueueUploadToAudiobookshelfAsync(libraryBooks))
+				setQueueCollapseState(false);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "An error occurred while uploading {count} books to Audiobookshelf", libraryBooks.Length);
 		}
 	}
 

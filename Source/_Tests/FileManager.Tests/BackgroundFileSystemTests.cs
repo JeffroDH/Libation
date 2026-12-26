@@ -382,3 +382,82 @@ public class PartialFilesAreNotCached
 		return false;
 	}
 }
+
+/// <summary>
+/// Deleting something used to drop every path that starts with the deleted one, so "Dune" took "Dune Messiah" with
+/// it. On Windows the deleted path came out empty and every file was dropped.
+/// </summary>
+[TestClass]
+[DoNotParallelize]
+public class DeletingLeavesOtherFilesInTheCache
+{
+	private string tempDir = string.Empty;
+
+	[TestInitialize]
+	public void Initialize()
+	{
+		tempDir = Path.Combine(Path.GetTempPath(), $"libation-bfs-delete-tests-{Guid.NewGuid():N}");
+		foreach (var book in new[] { "Dune", "Dune Messiah", "Emma" })
+		{
+			Directory.CreateDirectory(Path.Combine(tempDir, book));
+			File.WriteAllText(Path.Combine(tempDir, book, "book.m4b"), "x");
+		}
+	}
+
+	[TestCleanup]
+	public void Cleanup()
+	{
+		try
+		{
+			Directory.Delete(tempDir, recursive: true);
+		}
+		catch (IOException)
+		{
+		}
+	}
+
+	[TestMethod]
+	[DataRow("deleted")]
+	[DataRow("renamed")]
+	public void only_the_folder_that_went_away_is_dropped(string change)
+	{
+		using var sut = new BackgroundFileSystem(tempDir, "*.*", SearchOption.AllDirectories);
+		var dune = Path.Combine(tempDir, "Dune");
+
+		if (change == "deleted")
+			Directory.Delete(dune, recursive: true);
+		else
+			Directory.Move(dune, Path.Combine(tempDir, "Moved"));
+		WaitForScanner(sut);
+
+		Assert.IsFalse(IsCached(sut, "Dune"), "the folder that went away is still in the cache");
+		Assert.IsTrue(IsCached(sut, "Dune Messiah"), "a folder whose name starts the same was dropped");
+		Assert.IsTrue(IsCached(sut, "Emma"), "an unrelated folder was dropped");
+	}
+
+	[TestMethod]
+	public void a_file_added_while_running_is_dropped_when_it_is_deleted()
+	{
+		using var sut = new BackgroundFileSystem(tempDir, "*.*", SearchOption.AllDirectories);
+		var added = Path.Combine(tempDir, "added.m4b");
+		File.WriteAllText(added, "x");
+		WaitForScanner(sut);
+		Assert.IsNotNull(sut.FindFile(new Regex(@"added\.m4b$")));
+
+		File.Delete(added);
+		WaitForScanner(sut);
+
+		Assert.IsNull(sut.FindFile(new Regex(@"added\.m4b$")), "the deleted file is still in the cache");
+	}
+
+	/// <summary>Changes are handled in order, so once a new file is cached, everything before it was handled too.</summary>
+	private void WaitForScanner(BackgroundFileSystem sut)
+	{
+		var marker = $"marker-{Guid.NewGuid():N}.txt";
+		File.WriteAllText(Path.Combine(tempDir, marker), "x");
+		Assert.IsTrue(SpinWait.SpinUntil(() => sut.FindFile(new Regex(marker)) is not null, 5000), "the marker file never reached the cache");
+	}
+
+	private static bool IsCached(BackgroundFileSystem sut, string folder)
+		=> sut.FindFile(new Regex($@"[\\/]{folder}[\\/]book\.m4b$")) is not null;
+}

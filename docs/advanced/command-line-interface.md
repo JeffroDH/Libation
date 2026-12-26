@@ -51,6 +51,14 @@ The `help` verb is equivalent for many cases: `libationcli help scan`.
 
 Help-only invocations exit with status code **0** (success), so scripts can treat them as non-errors.
 
+## Exit codes
+
+`liberate` and `convert` keep going when a title fails, then exit with status code **3** at the end. A title you named that isn't in your library counts as a failure. A title with nothing to do, such as one that already has its MP3, does not.
+
+When Audible refuses a title, that run exits with **3**. Later runs that [wait before asking again](/docs/features/retrying-refused-downloads) skip the title and don't count it.
+
+`abs upload` exits with **0** even when an upload fails; check its summary instead.
+
 ## Libation files location
 
 All verbs use the same Libation data directory as the GUI (where `AccountsSettings.json` and `Settings.json` live). To point the CLI elsewhere:
@@ -151,6 +159,41 @@ An account can read more than one marketplace - see [Titles bought from another 
 
 If no accounts exist yet, the CLI prints `No accounts configured.` and exits successfully.
 
+## List failed downloads (`list-failures`)
+
+Prints the titles whose last download attempt was refused by Audible and that Libation recorded to retry later. Use it on a headless or Docker install to see what failed and why, or to get the ASINs of those titles for retrying on another machine.
+
+```console
+libationcli list-failures
+libationcli list-failures --bare
+```
+
+The table shows the ASIN, title, failure kind, the reason Audible gave, when the attempt last failed, when the title will next be attempted (local time), and the account. Long reasons are shortened in the table.
+
+`--bare` (`-b`) prints tab-separated values with no table or header, one failed title per line, in this order: ASIN, title, failure (`LicenseDenied`, `AssetUnavailable`, or `ServiceInterruption`), reason, last failed, retry after, account. Dates are ISO 8601 local time with offset (for example `2026-12-25T09:30:00+08:00`). Tabs and line breaks inside a title or reason are printed as spaces so each record stays on one line.
+
+For example, to retry every failed title on another Libation install (one whose library already contains those books), save the ASINs to a file:
+
+```bash
+libationcli list-failures --bare | cut -f1 > asins.txt
+```
+
+Then copy the file to the other install and run:
+
+```bash
+xargs -r libationcli liberate < asins.txt
+```
+
+Keep the `-r`. Without it, an empty list still runs `libationcli liberate` once with no ASIN, which downloads every title that is not downloaded yet.
+
+Inside Docker, run it against the running container's configuration:
+
+```bash
+docker exec libation LibationCli list-failures --bare
+```
+
+Only failures where Audible refused the download (a license denial, no audio for the title yet, or a service interruption) are recorded. A failure unrelated to Audible - a dropped connection, a decrypt error, a full disk - is not recorded and is retried on the next run. A recorded failure is kept until a download succeeds or you reset the title's status (mark it **Download Pending** or run `libationcli liberate <ASIN>`) or permanently delete the title, so a title whose wait has already ended is still listed; compare **Retry after** with the current time to see which ones are due now. Titles that are deleted or in the Trash Bin are left out. When nothing is recorded, the table prints `No failed downloads.` and `--bare` prints nothing. See [Retrying titles Audible refuses](/docs/features/retrying-refused-downloads) for how the waits work.
+
 ## Scan All Libraries
 
 ```console
@@ -189,7 +232,7 @@ Audiobookshelf auto-upload is not part of that second half. It runs when a title
 
 ## Upload Already-Liberated Books to Audiobookshelf
 
-Auto-upload only runs at the moment a book is liberated. Use `abs upload` to send books liberated earlier, using the files already on disk. Nothing is re-downloaded.
+Auto-upload only runs at the moment a book is liberated. Use `abs upload` to send books liberated earlier, using the files already on disk. Nothing is re-downloaded. The same backfill is available in the GUI: right-click downloaded books and choose **Upload to Audiobookshelf**, or use **Visible Books** -> **Upload Visible Books to Audiobookshelf...** (see [Audiobookshelf Auto-Upload](/docs/features/audiobookshelf#uploading-books-you-already-liberated)).
 
 ```console
 libationcli abs upload

@@ -39,12 +39,16 @@ public static class LibraryCommands
 		ScanEnd += (_, __) => Scanning = false;
 	}
 
-	public static async Task<List<LibraryBook>> FindInactiveBooks(IEnumerable<LibraryBook> existingLibrary, params Account[] accounts)
+	/// <param name="Books">The books the scan did not find, which the user may want to remove.</param>
+	/// <param name="Warning">Tells the user which books are missing from <paramref name="Books"/> and why, or null.</param>
+	public sealed record InactiveBooks(List<LibraryBook> Books, string? Warning);
+
+	public static async Task<InactiveBooks> FindInactiveBooks(IEnumerable<LibraryBook> existingLibrary, params Account[] accounts)
 	{
 		logRestart();
 
 		if (accounts is null || accounts.Length == 0)
-			return new List<LibraryBook>();
+			return new([], null);
 
 		await ImportGate.WaitAsync();
 		try
@@ -66,22 +70,26 @@ public static class LibraryCommands
 				logTime($"pre {nameof(scanAccountsAsync)} all");
 				var scan = await scanAccountsAsync(accounts, libraryOptions, allowInteractiveLogin: true);
 				logTime($"post {nameof(scanAccountsAsync)} all");
+				throwIfAny(scan.Errors);
 
 				var libraryItems = scan.Items;
 				var totalCount = libraryItems.Count;
 				Log.Logger.Information($"GetAllLibraryItems: Total count {totalCount}");
 
-				var existing = existingLibrary?.ToList() ?? [];
+				using var persister = AudibleApiStorage.GetAccountsSettingsPersister();
+				var existing = GetBooksCoveredByScan(existingLibrary ?? [], accounts, persister.AccountsSettings.GetAll());
 
 				EnsureScanCanIdentifyInactiveBooks(totalCount, existing.Count, scan.FailedAccounts);
 
 				var inactive = existing.Where(b => !libraryItems.Any(i => i.DtoItem.Asin == b.Book.AudibleProductId)).ToList();
 
+				var result = SetAsideEmptyMarketplaces(inactive, accounts, libraryItems);
+
 				Log.Logger.Information(
 					"Books absent from the library scan. {@DebugInfo}",
-					new { InactiveCount = inactive.Count, CandidateCount = existing.Count, ScannedCount = totalCount });
+					new { InactiveCount = result.Books.Count, SetAsideCount = inactive.Count - result.Books.Count, CandidateCount = existing.Count, ScannedCount = totalCount });
 
-				return inactive;
+				return result;
 			}
             catch (Exception lfEx) when (AuthenticationExceptionHelper.IsAuthenticationFailure(lfEx))
             {
@@ -108,6 +116,61 @@ public static class LibraryCommands
 	}
 
 	/// <summary>
+	/// The books a scan of <paramref name="scannedAccounts"/> can say anything about. A book of an account or
+	/// marketplace that was not scanned is missing from the results whether the user still owns it or not.
+	/// Scanning every account covers every book, including those of accounts since deleted from Libation.
+	/// </summary>
+	internal static List<LibraryBook> GetBooksCoveredByScan(
+		IEnumerable<LibraryBook> books,
+		IReadOnlyCollection<Account> scannedAccounts,
+		IReadOnlyCollection<Account> allAccounts)
+	{
+		// The list is empty if the settings file could not be read
+		var everyAccountScanned = allAccounts.Count > 0 && allAccounts.All(a =>
+			scannedAccounts.Any(s => s.AccountId.EqualsInsensitive(a.AccountId) && s.Locale?.Name == a.Locale?.Name));
+
+		return everyAccountScanned
+			? books.ToList()
+			: books.Where(b => scannedAccounts.Any(s => s.AccountId.EqualsInsensitive(b.Account) && s.HasMarketplace(b.Book.Locale))).ToList();
+	}
+
+	/// <summary>
+	/// Leaves out the books of a scanned account's marketplace that returned nothing at all while others did. As in
+	/// <see cref="EnsureScanCanIdentifyInactiveBooks"/>, that looks like a broken scan and not an emptied library.
+	/// </summary>
+	internal static InactiveBooks SetAsideEmptyMarketplaces(
+		IReadOnlyCollection<LibraryBook> inactiveBooks,
+		IReadOnlyCollection<Account> scannedAccounts,
+		IEnumerable<ImportItem> scannedItems)
+	{
+		var readMarketplaces = scannedItems.Select(i => (i.AccountId.ToLowerInvariant(), i.LocaleName)).ToHashSet();
+
+		var setAside = inactiveBooks
+			.Where(b => !readMarketplaces.Contains((b.Account.ToLowerInvariant(), b.Book.Locale)))
+			.Select(b => (Book: b, Account: scannedAccounts.FirstOrDefault(a => a.AccountId.EqualsInsensitive(b.Account) && a.HasMarketplace(b.Book.Locale))))
+			// Without an account, no scan covers this marketplace, as for the books of accounts deleted from Libation
+			.Where(b => b.Account is not null)
+			.ToList();
+
+		if (setAside.Count == 0)
+			return new(inactiveBooks.ToList(), null);
+
+		var lines = setAside
+			.GroupBy(b => (b.Account, b.Book.Book.Locale))
+			.Select(g => $"{AccountCredentialStatus.FormatAccountLabel(g.Key.Account)}, {g.Key.Locale}: {"book".PluralizeWithCount(g.Count())}");
+
+		return new(
+			inactiveBooks.Except(setAside.Select(b => b.Book)).ToList(),
+			$"""
+			The scan found no books at all for:
+
+			{string.Join(Environment.NewLine, lines)}
+
+			Something may have gone wrong, so Libation left these books unchecked. If you no longer own them, check them yourself.
+			""");
+	}
+
+	/// <summary>
 	/// Refuse to call anything "no longer in your library" from a scan that could not see the whole library.
 	/// Importing tolerates a partial scan because it only adds and updates; removal cannot, because a book
 	/// missing from one bad scan is indistinguishable from a book the user no longer owns.
@@ -124,31 +187,56 @@ public static class LibraryCommands
 	}
 
 	#region FULL LIBRARY scan and import
+	/// <param name="Errors">
+	/// One per sign-in that failed or marketplace that could not be read, unless it is in
+	/// <paramref name="AuthFailures"/> or <paramref name="AccountMismatches"/>. A login the user cancelled is an
+	/// <see cref="OperationCanceledException"/>. Books from the others were imported.
+	/// </param>
 	public sealed record ImportAccountResult(
 		int TotalCount,
 		int NewCount,
 		IReadOnlyList<AuthenticationRequiredException> AuthFailures,
 		IReadOnlyCollection<string> FailedAccounts,
-		IReadOnlyList<AmazonAccountMismatchException> AccountMismatches);
+		IReadOnlyList<AmazonAccountMismatchException> AccountMismatches,
+		IReadOnlyList<Exception> Errors)
+	{
+		public void ThrowIfAnyFailed() => throwIfAny(Errors);
+	}
+
+	/// <summary>Throws the failures, or if there are none, the first login the user cancelled.</summary>
+	private static void throwIfAny(IReadOnlyList<Exception> errors)
+	{
+		var failures = errors.Where(e => e is not OperationCanceledException).ToList();
+		if (failures.Count > 1)
+			throw new AggregateException(failures);
+		if ((failures.FirstOrDefault() ?? errors.FirstOrDefault()) is { } error)
+			throw error;
+	}
 
 	public static Task<(int totalCount, int newCount)> ImportAccountAsync(params Account[]? accounts)
 		=> ImportAccountAsync(accounts, allowInteractiveLogin: true);
 
+	/// <summary>
+	/// Throws if an account could not sign in or a marketplace could not be read, but only after importing the
+	/// books from the others.
+	/// </summary>
+	/// <exception cref="OperationCanceledException">The user cancelled a login, and nothing else failed.</exception>
 	public static async Task<(int totalCount, int newCount)> ImportAccountAsync(Account[]? accounts, bool allowInteractiveLogin)
 	{
-		var result = await importAccountInternalAsync(accounts, allowInteractiveLogin, continueOnAuthFailure: false);
+		var result = await importAccountInternalAsync(accounts, allowInteractiveLogin, summarizeAuthFailures: false);
+		result.ThrowIfAnyFailed();
 		return (result.TotalCount, result.NewCount);
 	}
 
 	public static Task<ImportAccountResult> ImportAccountWithSummaryAsync(Account[]? accounts, bool allowInteractiveLogin)
-		=> importAccountInternalAsync(accounts, allowInteractiveLogin, continueOnAuthFailure: true);
+		=> importAccountInternalAsync(accounts, allowInteractiveLogin, summarizeAuthFailures: true);
 
-	private static async Task<ImportAccountResult> importAccountInternalAsync(Account[]? accounts, bool allowInteractiveLogin, bool continueOnAuthFailure)
+	private static async Task<ImportAccountResult> importAccountInternalAsync(Account[]? accounts, bool allowInteractiveLogin, bool summarizeAuthFailures)
 	{
 		logRestart();
 
 		if (accounts is null || accounts.Length == 0)
-			return new(0, 0, [], [], []);
+			return new(0, 0, [], [], [], []);
 
 		await ImportGate.WaitAsync();
 		int newCount = 0;
@@ -175,23 +263,23 @@ public static class LibraryCommands
 					ImageSizes = LibraryOptions.ImageSizeOptions._500 | LibraryOptions.ImageSizeOptions._1215
 				};
 				//Importing only adds and updates, so a partially scanned library is still worth importing.
-				var scanResult = await scanAccountsAsync(accounts, libraryOptions, allowInteractiveLogin, continueOnAuthFailure);
+				var scanResult = await scanAccountsAsync(accounts, libraryOptions, allowInteractiveLogin, summarizeAuthFailures);
 				var importItems = scanResult.Items;
 				logTime($"post {nameof(scanAccountsAsync)} all");
 
 				var totalCount = importItems.Count;
 				Log.Logger.Information($"GetAllLibraryItems: Total count {totalCount}");
 
-				if (totalCount == 0)
-					return new(0, 0, scanResult.AuthFailures, scanResult.FailedAccounts, scanResult.AccountMismatches);
+				if (totalCount > 0)
+				{
+					Log.Logger.Information("Begin long-running import");
+					logTime($"pre {nameof(ImportIntoDbAsync)}");
+					newCount = await Task.Run(() => ImportIntoDbAsync(importItems, scanResult.FailedAccountIds));
+					logTime($"post {nameof(ImportIntoDbAsync)}");
+					Log.Logger.Information($"Import complete. New count {newCount}");
+				}
 
-				Log.Logger.Information("Begin long-running import");
-				logTime($"pre {nameof(ImportIntoDbAsync)}");
-				newCount = await Task.Run(() => ImportIntoDbAsync(importItems));
-				logTime($"post {nameof(ImportIntoDbAsync)}");
-				Log.Logger.Information($"Import complete. New count {newCount}");
-
-				return new(totalCount, newCount, scanResult.AuthFailures, scanResult.FailedAccounts, scanResult.AccountMismatches);
+				return new(totalCount, newCount, scanResult.AuthFailures, scanResult.FailedAccounts, scanResult.AccountMismatches, scanResult.Errors);
 			}
             catch (Exception lfEx) when (AuthenticationExceptionHelper.IsAuthenticationFailure(lfEx))
             {
@@ -300,21 +388,34 @@ public static class LibraryCommands
 	}
 
 	/// <summary>Outcome of scanning one or more accounts.</summary>
-	/// <param name="Items">Everything the accounts that did scan returned.</param>
+	/// <param name="Items">Everything the marketplaces that could be read returned.</param>
 	/// <param name="FailedAccounts">
-	/// Accounts that could not be scanned. Their books are absent from <paramref name="Items"/> for that reason
-	/// alone, so a caller deciding what to remove must not treat the result as the whole library.
+	/// Accounts that could not be scanned, or not completely. Books are absent from <paramref name="Items"/> for
+	/// that reason alone, so a caller deciding what to remove must not treat the result as the whole library.
+	/// </param>
+	/// <param name="FailedAccountIds">The account ids of <paramref name="FailedAccounts"/>, as books store them.</param>
+	/// <param name="Errors">
+	/// One per sign-in that failed or marketplace that could not be read. A login the user cancelled is an
+	/// <see cref="OperationCanceledException"/>.
 	/// </param>
 	private sealed record ScanResult(
 		List<ImportItem> Items,
 		IReadOnlyCollection<string> FailedAccounts,
+		IReadOnlySet<string> FailedAccountIds,
+		IReadOnlyList<Exception> Errors,
 		IReadOnlyList<AuthenticationRequiredException> AuthFailures,
 		IReadOnlyList<AmazonAccountMismatchException> AccountMismatches);
 
-	private static async Task<ScanResult> scanAccountsAsync(Account[] accounts, LibraryOptions libraryOptions, bool allowInteractiveLogin, bool continueOnAuthFailure = false)
+	internal sealed record MarketplaceFetch(Account Account, Locale Locale, Task<List<ImportItem>> Items);
+
+	/// <param name="summarizeAuthFailures">
+	/// Return accounts that need a sign-in separately, for a caller that lists them, instead of in Errors.
+	/// </param>
+	private static async Task<ScanResult> scanAccountsAsync(Account[] accounts, LibraryOptions libraryOptions, bool allowInteractiveLogin, bool summarizeAuthFailures = false)
 	{
-		var tasks = new List<Task<List<ImportItem>>>();
-		var failedAccounts = new List<string>();
+		var fetches = new List<MarketplaceFetch>();
+		var failedAccounts = new List<Account>();
+		var signInErrors = new List<Exception>();
 		var authFailures = new List<AuthenticationRequiredException>();
 		var accountMismatches = new List<AmazonAccountMismatchException>();
 
@@ -329,11 +430,6 @@ public static class LibraryCommands
 		{
 			try
 			{
-				// An account is scanned as a unit: all of its marketplaces or none of them. A partial scan would
-				// leave the marketplaces that did not run looking empty, and AbsentFromLastScan - which is keyed
-				// by account id, not by marketplace - would mark their titles absent.
-				var accountTasks = new List<Task<List<ImportItem>>>();
-
 				// ScanLocales leads with the account's own marketplace, so any login happens once, up front
 				foreach (var locale in account.ScanLocales)
 				{
@@ -341,45 +437,78 @@ public static class LibraryCommands
 					var apiExtended = await ApiExtended.CreateAsync(account, allowInteractiveLogin, storeLocale: locale);
 
 					// add scanAccountAsync as a TASK: do not await
-					accountTasks.Add(scanAccountAsync(apiExtended, account, locale, libraryOptions, archiver));
+					fetches.Add(new(account, locale, scanAccountAsync(apiExtended, account, locale, libraryOptions, archiver)));
 				}
-
-				tasks.AddRange(accountTasks);
 			}
-			catch (Exception ex) when (AuthenticationExceptionHelper.FindAmazonAccountMismatch(ex) is { } mismatchEx)
+			// None of these stop the scan: the other accounts are still worth importing.
+			catch (Exception ex) when (summarizeAuthFailures && AuthenticationExceptionHelper.FindAmazonAccountMismatch(ex) is { } mismatchEx)
 			{
-				if (!continueOnAuthFailure)
-					throw;
-
 				Log.Logger.Error(ex, "Amazon account mismatch while scanning account {Account}", account.MaskedLogEntry);
-				failedAccounts.Add(account.MaskedLogEntry ?? account.AccountId ?? "[unknown account]");
+				failedAccounts.Add(account);
 				accountMismatches.Add(mismatchEx);
 			}
-			// continueOnAuthFailure with interactive login is the CLI's --interactive-login: an account whose
-			// sign-in was skipped at the prompt is still summarized as needing sign-in.
-			catch (Exception ex) when ((!allowInteractiveLogin || continueOnAuthFailure) && AuthenticationExceptionHelper.IsAuthenticationFailure(ex))
+			// With the CLI's --interactive-login, an account whose sign-in was skipped at the prompt also lands here
+			catch (Exception ex) when (summarizeAuthFailures && AuthenticationExceptionHelper.IsAuthenticationFailure(ex))
 			{
-				if (!continueOnAuthFailure)
-					throw;
-
 				Log.Logger.Error(ex, "Authentication required while scanning account {Account}", account.MaskedLogEntry);
-				failedAccounts.Add(account.MaskedLogEntry ?? account.AccountId ?? "[unknown account]");
+				failedAccounts.Add(account);
 				authFailures.Add(
 					AuthenticationExceptionHelper.FindAuthenticationRequired(ex)
 					?? new AuthenticationRequiredException(account, ex.Message, ex));
 			}
+			// The user cancelled the login. A timeout is a TaskCanceledException, which is a failure.
+			catch (OperationCanceledException ex) when (ex is not TaskCanceledException)
+			{
+				Log.Logger.Information(ex, "Login cancelled by user for account {Account}", account.MaskedLogEntry);
+				failedAccounts.Add(account);
+				signInErrors.Add(ex);
+			}
 			catch (Exception ex)
 			{
-				//Catch to allow other accounts to continue scanning.
-				Log.Logger.Error(ex, "Failed to scan account");
-				failedAccounts.Add(account.MaskedLogEntry ?? account.AccountId ?? "[unknown account]");
+				Log.Logger.Error(ex, "Could not sign in to account {Account}", account.MaskedLogEntry);
+				failedAccounts.Add(account);
+				signInErrors.Add(new Exception($"Could not sign in to account {account.MaskedLogEntry}. {ex.Message}", ex));
 			}
 		}
 
-		// import library in parallel
-		var arrayOfLists = await Task.WhenAll(tasks);
-		var importItems = arrayOfLists.SelectMany(a => a).ToList();
-		return new ScanResult(importItems, failedAccounts, authFailures, accountMismatches);
+		var (importItems, fetchErrors) = await collectFetchesAsync(fetches, failedAccounts);
+
+		return new ScanResult(
+			importItems,
+			failedAccounts.Select(a => a.MaskedLogEntry ?? a.AccountId ?? "[unknown account]").Distinct().ToList(),
+			failedAccounts.Select(a => a.AccountId).ToHashSet(),
+			[.. signInErrors, .. fetchErrors],
+			authFailures,
+			accountMismatches);
+	}
+
+	/// <summary>
+	/// Waits for every marketplace, keeping what the readable ones returned. The account of one that could not be
+	/// read is added to <paramref name="failedAccounts"/>.
+	/// </summary>
+	internal static async Task<(List<ImportItem> Items, List<Exception> Errors)> collectFetchesAsync(
+		IEnumerable<MarketplaceFetch> fetches,
+		ICollection<Account> failedAccounts)
+	{
+		var items = new List<ImportItem>();
+		var errors = new List<Exception>();
+
+		// the fetches are already running in parallel. only the waiting is in turn
+		foreach (var (account, locale, fetch) in fetches)
+		{
+			try
+			{
+				items.AddRange(await fetch);
+			}
+			catch (Exception ex)
+			{
+				Log.Logger.Error(ex, "Could not read the {Locale} marketplace for account {Account}", locale.Name, account.MaskedLogEntry);
+				failedAccounts.Add(account);
+				errors.Add(new Exception($"Could not read the {locale.Name} marketplace for account {account.MaskedLogEntry}. {ex.Message}", ex));
+			}
+		}
+
+		return (items, errors);
 	}
 
 	/// <param name="locale">
@@ -441,8 +570,8 @@ public static class LibraryCommands
 		}
 	}
 
-	private static async Task<int> ImportIntoDbAsync(List<ImportItem> importItems) => await Task.Run(() => importIntoDb(importItems));
-	private static int importIntoDb(List<ImportItem> importItems)
+	private static async Task<int> ImportIntoDbAsync(List<ImportItem> importItems, IReadOnlySet<string> incompleteAccountIds) => await Task.Run(() => importIntoDb(importItems, incompleteAccountIds));
+	private static int importIntoDb(List<ImportItem> importItems, IReadOnlySet<string> incompleteAccountIds)
 	{
 		logTime("importIntoDbAsync -- pre db");
 
@@ -450,7 +579,7 @@ public static class LibraryCommands
 
 		DoDbSizeChangeOperation(ctx =>
 	{
-		var libraryBookImporter = new LibraryBookImporter(ctx);
+		var libraryBookImporter = new LibraryBookImporter(ctx, incompleteAccountIds);
 		newCount = libraryBookImporter.Import(importItems);
 		logTime("importIntoDbAsync -- post Import()");
 	});
@@ -522,7 +651,7 @@ public static class LibraryCommands
 			{
 				lb.IsDeleted = true;
 			}
-		});
+		}, removeLibraryBooks.OfType<LibraryBook>().ToList());
 
 		logTrashChange("Moved to trash", qtyChanges);
 		return qtyChanges;
@@ -545,7 +674,7 @@ public static class LibraryCommands
 				{
 					lb.IsDeleted = false;
 				}
-			});
+			}, libraryBooks.ToList());
 
 			logTrashChange("Restored from trash", qtyChanges);
 			return qtyChanges;
@@ -573,7 +702,15 @@ public static class LibraryCommands
 					var trackedBooks = ctx.GetTrackedLibraryBooks(libraryBooks.OfType<LibraryBook>());
 					ctx.LibraryBooks.RemoveRange(trackedBooks);
 					ctx.Books.RemoveRange(trackedBooks.Select(lb => lb.Book));
-				});
+
+					// Nothing can clear a recorded download failure once its book is gone.
+					var deleted = trackedBooks.Select(lb => (lb.Account, lb.Book.AudibleProductId)).ToHashSet();
+					var productIds = deleted.Select(d => d.AudibleProductId).ToArray();
+					ctx.DownloadAttemptFailures.RemoveRange(ctx.DownloadAttemptFailures
+						.Where(f => productIds.Contains(f.AudibleProductId))
+						.AsEnumerable()
+						.Where(f => deleted.Contains((f.Account, f.AudibleProductId))));
+				}, libraryBooks.OfType<LibraryBook>().ToList());
 
 			logTrashChange("Permanently deleted", qtyChanges);
 			return qtyChanges;
@@ -585,7 +722,10 @@ public static class LibraryCommands
 		}
 	}
 
-	static int DoDbSizeChangeOperation(Action<LibationContext> action)
+	/// <param name="moved">
+	/// The only books <paramref name="action"/> adds or removes, and it changes no others. Null if any book can change.
+	/// </param>
+	static int DoDbSizeChangeOperation(Action<LibationContext> action, List<LibraryBook>? moved = null)
 	{
 		try
 		{
@@ -602,7 +742,7 @@ public static class LibraryCommands
 			}
 
 			if (library is not null)
-				finalizeLibrarySizeChange(library);
+				finalizeLibrarySizeChange(library, moved);
 			logTime("importIntoDbAsync -- post finalizeLibrarySizeChange");
 
 			return qtyChanges;
@@ -617,8 +757,14 @@ public static class LibraryCommands
 	#endregion
 
 	// call this whenever books are added or removed from library
-	private static void finalizeLibrarySizeChange(List<LibraryBook> library)
+	private static void finalizeLibrarySizeChange(List<LibraryBook> library, List<LibraryBook>? moved)
 	{
+		// Before the event, because the grid filters with the index.
+		if (moved is null)
+			SearchEngineCommands.OnLibrarySizeChanged(library);
+		else
+			SearchEngineCommands.OnBooksMoved(moved);
+
 		LibrarySizeChanged?.Invoke(null, library);
 	}
 
@@ -645,11 +791,18 @@ public static class LibraryCommands
 		LiberatedStatus? bookStatus = null,
 		LiberatedStatus? pdfStatus = null,
 		Rating? rating = null)
-		=> await UpdateUserDefinedItemAsync(
+	{
+		List<string> written = [];
+		// blank tags are expected. null tags are not
+		if (tags is not null) written.Add(nameof(UserDefinedItem.Tags));
+		if (bookStatus is not null) written.Add(nameof(UserDefinedItem.BookStatus));
+		if (pdfStatus is not null) written.Add(nameof(UserDefinedItem.PdfStatus));
+		if (rating is not null) written.Add(nameof(UserDefinedItem.Rating));
+
+		return await updateUserDefinedItemAsync(
 			lb,
 			udi =>
 			{
-				// blank tags are expected. null tags are not
 				if (tags is not null)
 					udi.Tags = tags;
 
@@ -661,62 +814,77 @@ public static class LibraryCommands
 
 				if (rating is not null)
 					udi.UpdateRating(rating.OverallRating, rating.PerformanceRating, rating.StoryRating);
-			});
+			},
+			[.. written]);
+	}
 
 	public static async Task<int> UpdateBookStatusAsync(this LibraryBook lb, LiberatedStatus bookStatus, NuGetVersion? libationVersion, AudioFormat? audioFormat, string audioVersion)
-		=> await lb.UpdateUserDefinedItemAsync(udi => { udi.BookStatus = bookStatus; udi.SetLastDownloaded(libationVersion, audioFormat, audioVersion); });
+		=> await updateUserDefinedItemAsync(
+			[lb],
+			udi => { udi.BookStatus = bookStatus; udi.SetLastDownloaded(libationVersion, audioFormat, audioVersion); },
+			nameof(UserDefinedItem.BookStatus),
+			nameof(UserDefinedItem.LastDownloaded),
+			nameof(UserDefinedItem.LastDownloadedVersion),
+			nameof(UserDefinedItem.LastDownloadedFormat),
+			nameof(UserDefinedItem.LastDownloadedFileVersion));
 
 	public static async Task<int> UpdateBookStatusAsync(this LibraryBook libraryBook, LiberatedStatus bookStatus)
-		=> await libraryBook.UpdateUserDefinedItemAsync(udi => udi.BookStatus = bookStatus);
+		=> await libraryBook.UpdateUserDefinedItemAsync(bookStatus: bookStatus);
 	public static async Task<int> UpdateBookStatusAsync(this IEnumerable<LibraryBook> libraryBooks, LiberatedStatus bookStatus)
-		=> await libraryBooks.UpdateUserDefinedItemAsync(udi => udi.BookStatus = bookStatus);
+		=> await libraryBooks.UpdateUserDefinedItemAsync(bookStatus: bookStatus);
 
 	public static async Task<int> UpdatePdfStatusAsync(this LibraryBook libraryBook, LiberatedStatus pdfStatus)
-		=> await libraryBook.UpdateUserDefinedItemAsync(udi => udi.SetPdfStatus(pdfStatus));
+		=> await libraryBook.UpdateUserDefinedItemAsync(pdfStatus: pdfStatus);
 	public static async Task<int> UpdatePdfStatusAsync(this IEnumerable<LibraryBook> libraryBooks, LiberatedStatus pdfStatus)
-		=> await libraryBooks.UpdateUserDefinedItemAsync(udi => udi.SetPdfStatus(pdfStatus));
+		=> await libraryBooks.UpdateUserDefinedItemAsync(pdfStatus: pdfStatus);
 
 	public static async Task<int> UpdateTagsAsync(this LibraryBook libraryBook, string tags)
-		=> await libraryBook.UpdateUserDefinedItemAsync(udi => udi.Tags = tags);
+		=> await libraryBook.UpdateUserDefinedItemAsync(tags: tags);
 	public static async Task<int> UpdateTagsAsync(this IEnumerable<LibraryBook> libraryBooks, string? tags)
-		=> await libraryBooks.UpdateUserDefinedItemAsync(udi => udi.Tags = tags ?? string.Empty);
+		=> await libraryBooks.UpdateUserDefinedItemAsync(tags: tags ?? string.Empty);
 
-	public static async Task<int> UpdateUserDefinedItemAsync(this LibraryBook libraryBook, Action<UserDefinedItem> action)
-			=> await UpdateUserDefinedItemAsync([libraryBook], action);
+	private static Task<int> updateUserDefinedItemAsync(IEnumerable<LibraryBook> libraryBooks, Action<UserDefinedItem> action, params string[] written)
+			=> Task.Run(() => updateUserDefinedItem(libraryBooks, action, written));
 
-	public static Task<int> UpdateUserDefinedItemAsync(this IEnumerable<LibraryBook?>? libraryBooks, Action<UserDefinedItem> action)
-			=> Task.Run(() => libraryBooks.updateUserDefinedItem(action));
-
-	private static int updateUserDefinedItem(this IEnumerable<LibraryBook?>? libraryBooks, Action<UserDefinedItem> action)
+	/// <param name="written">
+	/// The properties <paramref name="action"/> sets, and the only ones saved. The books are detached copies, and
+	/// the rest of a copy can be older than the database or, for a forced re-download, deliberately different.
+	/// </param>
+	private static int updateUserDefinedItem(IEnumerable<LibraryBook> libraryBooks, Action<UserDefinedItem> action, string[] written)
 	{
 		try
 		{
-			if (libraryBooks is null || !libraryBooks.Any())
-				return 0;
-
-			var nonNullBooks = libraryBooks.OfType<LibraryBook>();
-			if (!nonNullBooks.Any())
+			var books = libraryBooks.ToArray();
+			if (books.Length == 0 || written.Length == 0)
 				return 0;
 
 			int qtyChanges;
 			var statusChanged = new List<LibraryBook>();
 			using (var context = DbContexts.GetContext())
 			{
+				// The grid and the search index take their values from these copies once they are saved.
+				context.RefreshTagsAndRatings(books);
+
 				// Entry() instead of Attach() due to possible stack overflow with large tables
-				foreach (var book in nonNullBooks)
+				foreach (var book in books)
 				{
 					var statusBefore = book.Book.UserDefinedItem.BookStatus;
 
-					action?.Invoke(book.Book.UserDefinedItem);
+					action(book.Book.UserDefinedItem);
 
 					if (book.Book.UserDefinedItem.BookStatus != statusBefore)
 						statusChanged.Add(book);
 
 					var udiEntity = context.Entry(book.Book.UserDefinedItem);
 
-					udiEntity.State = Microsoft.EntityFrameworkCore.EntityState.Modified;
+					udiEntity.State = Microsoft.EntityFrameworkCore.EntityState.Unchanged;
+					foreach (var property in written.Where(p => p != nameof(UserDefinedItem.Rating)))
+						udiEntity.Property(property).IsModified = true;
+
 					if (udiEntity.Reference(udi => udi.Rating).TargetEntry is Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Rating> ratingEntry)
-						ratingEntry.State = Microsoft.EntityFrameworkCore.EntityState.Modified;
+						ratingEntry.State = written.Contains(nameof(UserDefinedItem.Rating))
+							? Microsoft.EntityFrameworkCore.EntityState.Modified
+							: Microsoft.EntityFrameworkCore.EntityState.Unchanged;
 				}
 
 				qtyChanges = context.SaveChanges();
@@ -730,7 +898,7 @@ public static class LibraryCommands
 				foreach (var book in statusChanged)
 					DownloadAttemptFailureStore.Clear(book);
 
-				BookUserDefinedItemCommitted?.Invoke(null, nonNullBooks);
+				BookUserDefinedItemCommitted?.Invoke(null, books);
 			}
 
 			return qtyChanges;
@@ -745,8 +913,11 @@ public static class LibraryCommands
 
 	// must be here instead of in db layer due to AaxcExists
 	public static LiberatedStatus Liberated_Status(Book book)
-		=> book.AudioExists ? book.UserDefinedItem.BookStatus
-		: AudibleFileStorage.AaxcExists(book.AudibleProductId) ? LiberatedStatus.PartialDownload
+		=> Liberated_Status(book.AudibleProductId, book.UserDefinedItem.BookStatus);
+
+	private static LiberatedStatus Liberated_Status(string productId, LiberatedStatus savedStatus)
+		=> savedStatus is LiberatedStatus.Liberated or LiberatedStatus.Error ? savedStatus
+		: AudibleFileStorage.AaxcExists(productId) ? LiberatedStatus.PartialDownload
 		: LiberatedStatus.NotLiberated;
 
 	// exists here for feature predictability. It makes sense for this to be where Liberated_Status is
@@ -754,8 +925,14 @@ public static class LibraryCommands
 
 	// below are queries, not commands. maybe I should make a LibraryQueries. except there's already one of those...
 
-	public record LibraryStats(int booksFullyBackedUp, int booksDownloadedOnly, int booksNoProgress, int booksError, int booksUnavailable, int pdfsDownloaded, int pdfsNotDownloaded, int pdfsUnavailable, IEnumerable<LibraryBook> LibraryBooks)
+	public record LibraryStats(int booksFullyBackedUp, int booksDownloadedOnly, int booksNoProgress, int booksError, int booksUnavailable, int pdfsDownloaded, int pdfsNotDownloaded, int pdfsUnavailable, IEnumerable<LibraryBook>? CountedBooks)
 	{
+		/// <summary>
+		/// The books that were counted. Loads the library when the whole library was counted, which can fail and
+		/// should be kept off the UI thread.
+		/// </summary>
+		public IEnumerable<LibraryBook> GetLibraryBooks() => CountedBooks ?? DbContexts.GetLibrary_Flat_NoTracking();
+
 		public int PendingBooks => booksNoProgress + booksDownloadedOnly;
 		public bool HasPendingBooks => PendingBooks > 0;
 
@@ -793,6 +970,7 @@ public static class LibraryCommands
 		}
 	}
 
+	/// <param name="libraryBooks">The books to count, or null for the whole library as it is in the database.</param>
 	/// <param name="requestedBy">
 	/// Names the caller in the log. Both UIs count the whole library and the visible subset as the
 	/// library loads, and the two produce identical lines whenever no filter is applied, so without
@@ -800,12 +978,16 @@ public static class LibraryCommands
 	/// </param>
 	public static LibraryStats GetCounts(IEnumerable<LibraryBook>? libraryBooks = null, [CallerMemberName] string requestedBy = "")
 	{
-		libraryBooks ??= DbContexts.GetLibrary_Flat_NoTracking();
+		var states = libraryBooks is null
+			? DbContexts.GetBackupStates()
+			: libraryBooks
+				.WithoutParents()
+				.Select(lb => new LibraryBookQueries.BackupState(lb.Book.AudibleProductId, lb.AbsentFromLastScan, lb.Book.UserDefinedItem.BookStatus, Pdf_Status(lb.Book), lb.Book.HasPdf))
+				.ToList();
 
-		var results = libraryBooks
+		var results = states
 			.AsParallel()
-		.WithoutParents()
-		.Select(lb => new { absent = lb.AbsentFromLastScan, status = Liberated_Status(lb.Book) })
+			.Select(s => new { absent = s.AbsentFromLastScan, status = Liberated_Status(s.AudibleProductId, s.BookStatus) })
 			.ToList();
 
 		var booksFullyBackedUp = results.Count(r => r.status == LiberatedStatus.Liberated);
@@ -816,10 +998,9 @@ public static class LibraryCommands
 
 		Log.Logger.Information("Book counts for {RequestedBy}. {@DebugInfo}", requestedBy, new { total = results.Count, booksFullyBackedUp, booksDownloadedOnly, booksNoProgress, booksError, booksUnavailable });
 
-		var pdfResults = libraryBooks
-			.AsParallel()
-			.Where(lb => lb.Book.HasPdf)
-			.Select(lb => new { absent = lb.AbsentFromLastScan, status = Pdf_Status(lb.Book) })
+		var pdfResults = states
+			.Where(s => s.HasPdf)
+			.Select(s => new { absent = s.AbsentFromLastScan, status = s.PdfStatus })
 			.ToList();
 
 		var pdfsDownloaded = pdfResults.Count(r => r.status == LiberatedStatus.Liberated);

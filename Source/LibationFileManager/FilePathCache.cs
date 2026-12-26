@@ -53,7 +53,7 @@ public static class FilePathCache
 		{
 			foreach (var entry in Cache.GetIdEntries(id))
 			{
-				if (!File.Exists(entry.Path))
+				if (!DirectoryCreator.IsNotResponding(entry.Path) && !File.Exists(entry.Path))
 				{
 					cacheChanged |= Remove(entry);
 				}
@@ -70,6 +70,7 @@ public static class FilePathCache
 		List<CacheEntry> matchingFiles;
 		lock (locker)
 			matchingFiles = Cache.GetIdEntries(id);
+		RemoveUnknown(matchingFiles);
 
 		bool cacheChanged = false;
 
@@ -89,11 +90,13 @@ public static class FilePathCache
 		return matchingFiles.Select(e => (e.FileType, e.Path)).ToList();
 	}
 
-	public static LongPath? GetFirstPath(string id, FileType type)
+	/// <param name="timeout">How long a folder that doesn't answer may hold this up. See <see cref="DirectoryCreator.IsNotResponding"/></param>
+	public static LongPath? GetFirstPath(string id, FileType type, TimeSpan? timeout = null)
 	{
 		List<CacheEntry> matchingFiles;
 		lock (locker)
 			matchingFiles = Cache.GetIdEntries(id).Where(e => e.FileType == type).ToList();
+		RemoveUnknown(matchingFiles, timeout);
 
 		bool cacheChanged = false;
 		try
@@ -118,6 +121,22 @@ public static class FilePathCache
 				save();
 		}
 	}
+
+	/// <summary>True when a file of this book is in a folder that isn't responding, so nobody can tell whether it still exists.</summary>
+	public static bool IsUnreachable(string id)
+	{
+		List<CacheEntry> entries;
+		lock (locker)
+			entries = Cache.GetIdEntries(id);
+		return entries.Exists(e => DirectoryCreator.IsNotResponding(e.Path));
+	}
+
+	/// <summary>
+	/// A folder that isn't responding says nothing about its files, and looking for them could block forever.
+	/// They stay in the cache, but callers don't get them.
+	/// </summary>
+	private static void RemoveUnknown(List<CacheEntry> entries, TimeSpan? timeout = null)
+		=> entries.RemoveAll(e => DirectoryCreator.IsNotResponding(e.Path, timeout));
 
 	private static bool Remove(CacheEntry entry)
 	{
@@ -148,11 +167,18 @@ public static class FilePathCache
 		save();
 	}
 
-	public static void Insert(CacheEntry entry)
+	/// <summary>Every insert writes the whole file, so insert many entries together.</summary>
+	public static void Insert(IReadOnlyCollection<CacheEntry> entries)
 	{
 		lock (locker)
-			Cache.Add(entry.Id, entry);
-		Inserted?.Invoke(null, entry);
+		{
+			foreach (var entry in entries)
+				Cache.Add(entry.Id, entry);
+		}
+
+		foreach (var entry in entries)
+			Inserted?.Invoke(null, entry);
+
 		save();
 	}
 

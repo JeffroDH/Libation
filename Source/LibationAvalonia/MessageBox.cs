@@ -189,7 +189,7 @@ public class MessageBox
 		return owner?.ClientSize ?? new Size(800, 600);
 	}
 
-	private static async Task<DialogResult> DisplayWindow(DialogWindow toDisplay, Window? owner)
+	internal static async Task<DialogResult> DisplayWindow(DialogWindow toDisplay, Window? owner)
 	{
 		if (owner is null)
 		{

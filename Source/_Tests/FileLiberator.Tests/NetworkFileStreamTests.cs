@@ -137,12 +137,30 @@ public class NetworkFileStreamTests
 		CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(savePath));
 	}
 
+	[TestMethod]
+	public async Task download_reads_small_pieces_while_a_speed_limit_is_set()
+	{
+		// The limit is checked after each read, so a large read overshoots a low limit.
+		using var handler = new PrematureEofHandler(new byte[256 * 1024], int.MaxValue);
+		using var nfs = new NetworkFileStream(Path.Combine(root, "limited.aaxc"), new Uri("http://localhost/limited.aaxc"))
+		{
+			MessageHandler = handler,
+			SpeedLimit = 1024 * 1024 * 1024
+		};
+		await nfs.BeginDownloadingAsync();
+		await nfs.DownloadTask!;
+
+		Assert.IsNull(nfs.DownloadException);
+		Assert.AreEqual(8 * 1024, handler.LargestRead);
+	}
+
 	private sealed class PrematureEofHandler(byte[] payload, Func<int, int> bytesForRequest) : HttpMessageHandler
 	{
 		public PrematureEofHandler(byte[] payload, int maxBytesPerResponse, int maxRequestsWithData = int.MaxValue)
 			: this(payload, req => req <= maxRequestsWithData ? maxBytesPerResponse : 0) { }
 
 		public int RequestCount { get; private set; }
+		public int LargestRead { get; private set; }
 
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
@@ -153,7 +171,7 @@ public class NetworkFileStreamTests
 
 			var remaining = payload.Length - (int)rangeStart;
 			var toSend = Math.Min(remaining, bytesForRequest(RequestCount));
-			var stream = new TruncatingReadStream(payload, (int)rangeStart, toSend);
+			var stream = new TruncatingReadStream(payload, (int)rangeStart, toSend, count => LargestRead = Math.Max(LargestRead, count));
 			var content = new StreamContent(stream);
 			content.Headers.ContentLength = remaining;
 			if (rangeStart > 0)
@@ -167,7 +185,7 @@ public class NetworkFileStreamTests
 		}
 	}
 
-	private sealed class TruncatingReadStream(byte[] payload, int offset, int maxBytes) : Stream
+	private sealed class TruncatingReadStream(byte[] payload, int offset, int maxBytes, Action<int> onRead) : Stream
 	{
 		private int _pos;
 
@@ -179,6 +197,7 @@ public class NetworkFileStreamTests
 		public override void Flush() { }
 		public override int Read(byte[] buffer, int destOffset, int count)
 		{
+			onRead(count);
 			var n = Math.Min(count, maxBytes - _pos);
 			if (n <= 0) return 0;
 			Buffer.BlockCopy(payload, offset + _pos, buffer, destOffset, n);

@@ -66,6 +66,11 @@ The run that first hits a refusal still prints Audible's full explanation for th
 the title will be attempted again, so a schedule that goes quiet about a title explains itself rather than
 appearing to have forgotten it.
 
+To see every recorded failure, not just the ones a run skipped, run `libationcli list-failures`. Add
+`--bare` for tab-separated output with the ASIN first, so a script can extract the ASINs and retry them on
+another machine. See [Command Line Interface](/docs/advanced/command-line-interface) for the columns and
+examples.
+
 **In the app**, a multi-title download leaves waited-on titles out of the queue and reports them under
 "Waiting before trying again after a recent failure", with what Audible said and when each comes back. A
 single-title download is never held back.

@@ -44,14 +44,15 @@ public static class QueryExtensions
 		=> searchSet is null != otherSet is null ||
 				(searchSet is not null &&
 				otherSet is not null &&
-				searchSet.Intersect(otherSet).Count() != searchSet.Count);
+				!searchSet.IsSubsetOf(otherSet));
 
 	[return: NotNullIfNotNull(nameof(searchResultSet))]
 	public static HashSet<GridEntry>? FilterEntries(this IEnumerable<GridEntry> entries, LibationSearchEngine.SearchResultSet? searchResultSet)
 	{
 		if (searchResultSet is null)
 			return null;
-		var booksFilteredIn = entries.IntersectBy(searchResultSet.Docs.Select(d => d.ProductId), l => l.AudibleProductId);
+		//Materialize so the lazy intersection is enumerated once instead of once for each consumer.
+		var booksFilteredIn = entries.IntersectBy(searchResultSet.Docs.Select(d => d.ProductId), l => l.AudibleProductId).ToList();
 
 		//Find all series containing children that match the search criteria
 		var seriesFilteredIn = booksFilteredIn.OfType<LibraryBookEntry>().Select(lbe => lbe.Parent).OfType<SeriesEntry>().Distinct();

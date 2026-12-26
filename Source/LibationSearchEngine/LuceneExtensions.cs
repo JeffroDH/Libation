@@ -17,13 +17,9 @@ internal static class LuceneExtensions
 			document.Add(new Field(name.ToLowerInvariant(), value, Field.Store.YES, Field.Index.ANALYZED));
 	}
 
-	internal static void RemoveRule(this Document document, IndexRule rule)
-	{
-		// fields are key value pairs. MULTIPLE FIELDS CAN POTENTIALLY HAVE THE SAME KEY.
-		// ie: must remove old before adding new else will create unwanted duplicates.
-		foreach (var name in rule.FieldNames)
-			document.RemoveFields(name.ToLowerInvariant());
-	}
+	/// <summary>The value <see cref="AddIndexRule"/> stored, which is the same under each of the rule's names.</summary>
+	internal static string? GetStoredValue(this Document document, IndexRule rule)
+		=> document.Get(rule.FieldType is FieldType.Raw ? rule.FieldNames[0] : rule.FieldNames[0].ToLowerInvariant());
 
 	internal static void AddIndexRule(this Document document, IndexRule rule, LibraryBook libraryBook)
 	{

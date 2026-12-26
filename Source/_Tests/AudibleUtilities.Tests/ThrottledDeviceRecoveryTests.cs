@@ -194,7 +194,7 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 	}
 
 	[TestMethod]
-	public void ShouldRecover_returns_true_when_throttled_and_device_profile_is_iphone()
+	public void ShouldRecover_returns_false_when_throttled_and_widevine_enabled_even_after_legacy_iphone_setting()
 	{
 		var ex = CreateDeniedException(isThrottled: true);
 		var modernAccount = new Account("user@example.com")
@@ -204,7 +204,8 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 		Configuration.Instance.UseWidevine = true;
 		Configuration.Instance.DeviceRegistrationKind = DeviceRegistrationKind.Mkb79IPhone;
 
-		ThrottledDeviceRecovery.ShouldRecover(ex, modernAccount, Configuration.Instance).Should().BeTrue();
+		// DeviceRegistrationKind now always thunks to CurrentAndroid.
+		ThrottledDeviceRecovery.ShouldRecover(ex, modernAccount, Configuration.Instance).Should().BeFalse();
 	}
 
 	[TestMethod]
@@ -258,7 +259,7 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 		var result = ThrottledDeviceRecovery.ApplyRecovery(settings, config, primary);
 
 		result.WidevineEnabled.Should().BeTrue();
-		result.DeviceRegistrationUpdated.Should().BeTrue();
+		result.DeviceRegistrationUpdated.Should().BeFalse();
 		config.UseWidevine.Should().BeTrue();
 		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
 

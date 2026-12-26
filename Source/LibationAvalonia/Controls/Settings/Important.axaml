@@ -8,7 +8,7 @@
 			 x:DataType="vm:ImportantSettingsVM"
              x:Class="LibationAvalonia.Controls.Settings.Important">
 
-	<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*">
+	<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*">
 		<controls:GroupBox
 			Grid.Row="0"
 			Margin="5"
@@ -83,24 +83,9 @@
 						FontStyle="Italic"
 						Opacity="0.8"
 						Margin="0,2,0,0"
-						Text="{Binding UseWebViewSnapMessage}" />
+						Text="{Binding UseWebViewSandboxMessage}" />
 				</StackPanel>
 			</CheckBox>
-
-			<TextBlock
-				Margin="0,8,0,0"
-				Text="{Binding DeviceRegistrationKindText}" />
-			<controls:WheelComboBox
-				Height="25"
-				HorizontalContentAlignment="Stretch"
-				SelectedItem="{Binding SelectedDeviceRegistration, Mode=TwoWay}"
-				ItemsSource="{Binding DeviceRegistrationOptions}"
-				ToolTip.Tip="{Binding DeviceRegistrationKindTip}" />
-			<TextBlock
-				FontStyle="Italic"
-				Opacity="0.8"
-				TextWrapping="Wrap"
-				Text="{Binding DeviceRegistrationReLoginNote}" />
 
 			<StackPanel Orientation="Horizontal" >
 				<CheckBox
@@ -162,8 +147,34 @@
 			</StackPanel>
 		</controls:GroupBox>
 
+		<controls:GroupBox
+			Grid.Row="3"
+			Margin="5"
+			Label="{Binding ConversionSettingsSectionLabel}">
+			<StackPanel Spacing="6">
+				<TextBlock
+					Text="{Binding ConversionSettingsDescription}"
+					TextWrapping="Wrap" />
+				<StackPanel
+					Orientation="Horizontal"
+					HorizontalAlignment="Right"
+					Spacing="10">
+					<Button
+						Padding="20,0"
+						Content="{Binding ExportConversionSettingsText}"
+						ToolTip.Tip="{Binding ExportConversionSettingsToolTip}"
+						Click="ExportConversionSettings_Click" />
+					<Button
+						Padding="20,0"
+						Content="{Binding ImportConversionSettingsText}"
+						ToolTip.Tip="{Binding ImportConversionSettingsToolTip}"
+						Click="ImportConversionSettings_Click" />
+				</StackPanel>
+			</StackPanel>
+		</controls:GroupBox>
+
 		<StackPanel
-			Grid.Row="3" Margin="5"
+			Grid.Row="4" Margin="5"
 			Orientation="Horizontal">
 
 			<TextBlock
@@ -188,7 +199,7 @@
 		</StackPanel>
 
 		<controls:GroupBox
-			Grid.Row="4"
+			Grid.Row="5"
 			Margin="5"
 			Label="Display Settings">
 			<Grid
@@ -243,7 +254,7 @@
 		</controls:GroupBox>
 
 		<Grid
-			Grid.Row="5"
+			Grid.Row="6"
 			ColumnDefinitions="Auto,Auto,*"
 			Margin="10"
 			VerticalAlignment="Bottom">

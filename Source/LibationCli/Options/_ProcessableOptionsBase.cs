@@ -24,6 +24,22 @@ public abstract class ProcessableOptionsBase : OptionsBase
 	protected IEnumerable<string> GetProductIds()
 		=> (Asins ?? []).Concat(Ids ?? []).Select(NormalizeProductId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.OrdinalIgnoreCase);
 
+	/// <summary>Whether books can be saved. If not, prints the reason and sets the exit code.</summary>
+	protected static bool IsBooksDirectoryUsable()
+	{
+		// Check this first: reading BooksDirectory creates the folder.
+		var books = Configuration.Instance.Books?.Path;
+		if (!string.IsNullOrWhiteSpace(books) && !Configuration.IsPathPersistentUnderFlatpak(books))
+			Console.Error.WriteLine($"Error: Flatpak does not keep files in the Books directory, so books saved there are deleted when Libation closes: {books}");
+		else if (AudibleFileStorage.BooksDirectory is null)
+			Console.Error.WriteLine("Error: Books directory is not set. Please configure the 'Books' setting in Settings.json.");
+		else
+			return true;
+
+		Environment.ExitCode = (int)ExitCode.RunTimeError;
+		return false;
+	}
+
 	private static string NormalizeProductId(string id) => id.Trim().TrimStart('[').TrimEnd(']');
 
 	protected static TProcessable CreateProcessable<TProcessable>(EventHandler<LibraryBook>? completedAction = null)
@@ -61,6 +77,7 @@ public abstract class ProcessableOptionsBase : OptionsBase
 			{
 				Console.Error.WriteLine("CLI error. See log for more details.");
 				Serilog.Log.Logger.Error(ex, "CLI error");
+				Environment.ExitCode = (int)ExitCode.RunTimeError;
 			}
 		};
 
@@ -102,6 +119,15 @@ public abstract class ProcessableOptionsBase : OptionsBase
 	/// </summary>
 	internal virtual bool SkipsTitlesAbsentFromLastScan => false;
 
+	/// <summary>Whether a title that could not be processed makes the command exit non-zero.</summary>
+	protected virtual bool FailedTitlesFailTheRun => true;
+
+	private void SetExitCodeForFailedTitle()
+	{
+		if (FailedTitlesFailTheRun)
+			Environment.ExitCode = (int)ExitCode.RunTimeError;
+	}
+
 	/// <param name="bulkFollowUp">
 	/// A second pass over the library, run after <paramref name="Processable"/>, for the titles that pass its
 	/// own Validate but were not selected by the first. <c>liberate</c> uses this to back-fill PDFs for titles
@@ -140,6 +166,7 @@ public abstract class ProcessableOptionsBase : OptionsBase
 					var msg = $"Book with ASIN '{asin}' not found in library. Skipping.";
 					Console.Error.WriteLine(msg);
 					Serilog.Log.Logger.Error(msg);
+					SetExitCodeForFailedTitle();
 					notFound?.Invoke(asin);
 				}
 			}
@@ -245,10 +272,7 @@ public abstract class ProcessableOptionsBase : OptionsBase
 		}
 
 		if (authFailures.Count > 0)
-		{
 			AuthenticationRequiredCliSummary.WriteSummary(authFailures, Console.Out, Console.Error);
-			Environment.ExitCode = (int)ExitCode.RunTimeError;
-		}
 
 		var done = runLimitReached
 			? "Done. Stopped early: this run's download limit was reached."
@@ -290,11 +314,7 @@ public abstract class ProcessableOptionsBase : OptionsBase
 					unauthenticatedAccountKeys.Add(accountKey);
 					authFailures.Add(authEx);
 				},
-				_ =>
-				{
-					unauthenticatedAccountKeys.Add(accountKey);
-					Environment.ExitCode = (int)ExitCode.RunTimeError;
-				});
+				_ => unauthenticatedAccountKeys.Add(accountKey));
 			return true;
 		}
 
@@ -349,7 +369,16 @@ public abstract class ProcessableOptionsBase : OptionsBase
 	{
 		try
 		{
-			var statusHandler = await Processable.ProcessSingleAsync(libraryBook, validate);
+			// Not a failure: for example, a named title that already has its MP3 or has no PDF.
+			if (validate && !Processable.Validate(libraryBook))
+			{
+				var msg = $"Nothing to do for {libraryBook}. Skipping.";
+				Console.Error.WriteLine(msg);
+				Serilog.Log.Logger.Information(msg);
+				return;
+			}
+
+			var statusHandler = await Processable.ProcessSingleAsync(libraryBook, validate: false);
 
 			if (statusHandler.IsSuccess)
 				return;
@@ -416,10 +445,7 @@ public abstract class ProcessableOptionsBase : OptionsBase
 		{
 			Serilog.Log.Logger.Error(ex, "Amazon account mismatch for {Book}", libraryBook.LogFriendly());
 			Console.Error.WriteLine(mismatchEx.Message);
-			if (onAccountMismatch is not null)
-				onAccountMismatch(mismatchEx);
-			else
-				Environment.ExitCode = (int)ExitCode.RunTimeError;
+			onAccountMismatch?.Invoke(mismatchEx);
 		}
 		catch (Exception ex) when (AuthenticationExceptionHelper.IsAuthenticationFailure(ex))
 		{
@@ -440,6 +466,9 @@ public abstract class ProcessableOptionsBase : OptionsBase
 			if (!ReportNextAttempt(libraryBook))
 				Console.Error.WriteLine("This book will be tried again on next attempt.");
 		}
+
+		// Success and skips returned above, so every path that gets here is a failure.
+		SetExitCodeForFailedTitle();
 	}
 
 	/// <summary>

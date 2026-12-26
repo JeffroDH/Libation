@@ -55,26 +55,37 @@ public static class PictureStorage
 	public static event EventHandler<PictureCachedEventArgs>? PictureCached;
 
 	private static BlockingCollection<PictureDefinition> DownloadQueue { get; } = new BlockingCollection<PictureDefinition>();
-	private static object cacheLocker { get; } = new object();
-	private static Dictionary<PictureDefinition, byte[]> cache { get; } = new Dictionary<PictureDefinition, byte[]>();
 	private static Dictionary<PictureSize, byte[]> defaultImages { get; } = new Dictionary<PictureSize, byte[]>();
+
+	/// <summary>Whether the picture is on disk, so <see cref="GetPicture"/> would not have to download it.</summary>
+	public static bool IsDownloaded(PictureDefinition def) => File.Exists(getPath(def));
+
+	/// <summary>
+	/// Reads the picture from disk. If it is not there yet, queues a download, which ends with <see cref="PictureCached"/>.
+	/// Pictures are not kept in memory: the 80x80 ones take microseconds to read, and the native ones are large.
+	/// </summary>
 	public static (bool isDefault, byte[] bytes) GetPicture(PictureDefinition def)
 	{
-		lock (cacheLocker)
+		if (readFromDisk(def) is { } bytes)
+			return (false, bytes);
+
+		DownloadQueue.Add(def);
+		return (true, GetDefaultImage(def.Size));
+	}
+
+	/// <summary>Reads the picture from disk, or gives null if that is not possible. Never downloads.</summary>
+	public static byte[]? ReadPicture(PictureDefinition def) => readFromDisk(def);
+
+	private static byte[]? readFromDisk(PictureDefinition def)
+	{
+		var path = getPath(def);
+		try
 		{
-			if (cache.ContainsKey(def))
-				return (false, cache[def]);
-
-			var path = getPath(def);
-
-			if (File.Exists(path))
-			{
-				cache[def] = File.ReadAllBytes(path);
-				return (false, cache[def]);
-			}
-
-			DownloadQueue.Add(def);
-			return (true, GetDefaultImage(def.Size));
+			return File.Exists(path) ? File.ReadAllBytes(path) : null;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			return null;
 		}
 	}
 
@@ -85,28 +96,7 @@ public static class PictureStorage
 	}
 
 	public static byte[] GetPictureSynchronously(PictureDefinition def, CancellationToken cancellationToken = default)
-	{
-		lock (cacheLocker)
-		{
-			var path = getPath(def);
-
-			// Disk is authoritative. Ignore in-memory cache when the file is missing so a later
-			// successful download (or a CDN that omits Content-Length) is not blocked by a stale placeholder.
-			if (File.Exists(path))
-			{
-				cache[def] = File.ReadAllBytes(path);
-				return cache[def];
-			}
-
-			if (cache.ContainsKey(def))
-				cache.Remove(def);
-
-			var bytes = downloadBytes(def, cancellationToken);
-			if (File.Exists(path))
-				cache[def] = bytes;
-			return bytes;
-		}
-	}
+		=> readFromDisk(def) ?? downloadBytes(def, cancellationToken);
 
 	public static void SetDefaultImage(PictureSize pictureSize, byte[] bytes)
 		=> defaultImages[pictureSize] = bytes;
@@ -120,15 +110,29 @@ public static class PictureStorage
 			if (!DownloadQueue.TryTake(out var def, System.Threading.Timeout.InfiniteTimeSpan))
 				continue;
 
-			var bytes = downloadBytes(def);
-			lock (cacheLocker)
-				cache[def] = bytes;
-
+			// It can be queued more than once before the first download is done.
+			var bytes = readFromDisk(def) ?? downloadBytes(def);
 			PictureCached?.Invoke(nameof(PictureStorage), new PictureCachedEventArgs(def, bytes));
 		}
 	}
 
 	private static HttpClient imageDownloadClient { get; } = new HttpClient();
+
+	/// <summary>Nothing locks these files, so a reader must never find one which is only partly written.</summary>
+	private static void trySave(string path, byte[] bytes)
+	{
+		var tempFile = $"{path}.{Guid.NewGuid():N}.tmp";
+		try
+		{
+			File.WriteAllBytes(tempFile, bytes);
+			File.Move(tempFile, path, overwrite: true);
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			// The caller still has the picture. It is downloaded again when it is needed next.
+			FileUtility.TrySaferDelete(tempFile);
+		}
+	}
 
 	private const long MaxPictureDownloadBytes = 25 * 1024 * 1024;
 
@@ -174,9 +178,7 @@ public static class PictureStorage
 					return GetDefaultImage(def.Size);
 			}
 
-			var path = getPath(def);
-			File.WriteAllBytes(path, bytes);
-
+			trySave(getPath(def), bytes);
 			return bytes;
 		}
 		catch

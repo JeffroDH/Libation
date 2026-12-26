@@ -44,7 +44,7 @@ public partial class AboutDialog : Form
 
 		var toolTip = new ToolTip();
 		toolTip.SetToolTip(releaseNotesLbl, "View Release Notes");
-		includePreReleaseCbox.Checked = Configuration.Instance.CheckForPreRelease;
+		includePreReleaseCbox.Checked = false;
 		toolTip.SetToolTip(includePreReleaseCbox, "Include pre-release versions (alphas, betas, and release candidates) for this check without changing Settings.");
 	}
 

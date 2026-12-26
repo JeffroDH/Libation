@@ -109,7 +109,7 @@ public partial class Configuration
 	[Description("Set cover art as the folder's icon.")]
 	public bool UseCoverAsFolderIcon { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
-	[Description("Save audiobook metadata to metadata.json")]
+	[Description("Save audiobook metadata to <filename>.metadata.json")]
 	public bool SaveMetadataToFile { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
 	[Description("Optional script to run after each audiobook finishes downloading. Leave blank to disable.")]
@@ -124,7 +124,7 @@ public partial class Configuration
 	[Description("Check for new Libation versions at startup")]
 	public bool CheckForUpgradesAtStartup { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 
-	[Description("Include pre-releases when checking for Libation updates")]
+	[Description("Opt in to pre-release updates (not fully tested/may be unstable)")]
 	public bool CheckForPreRelease { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
 	[Description("Location for book storage. Includes destination of newly liberated books")]
@@ -148,15 +148,24 @@ public partial class Configuration
 	private bool? m_BooksCanWriteWindowsInvalidChars;
 	/// <summary>
 	/// True if the Books directory can be written to with 255 unicode character filenames
+	/// <para/> False while the directory hasn't answered yet, and tested again on the next read.
 	/// <para/> Does not persist. Check and set this value at runtime and whenever Books is changed.
 	/// </summary>
-	public bool BooksCanWrite255UnicodeChars => m_BooksCanWrite255UnicodeChars ??= FileSystemTest.CanWrite255UnicodeChars(AudibleFileStorage.BooksDirectory);
+	public bool BooksCanWrite255UnicodeChars => (m_BooksCanWrite255UnicodeChars ??= TestBooksDirectory(FileSystemTest.CanWrite255UnicodeChars)) ?? false;
 	/// <summary>
 	/// True if the Books directory can be written to with filenames containing characters invalid on Windows (:, *, ?, &lt;, &gt;, |)
 	/// <para/> Always false on Windows platforms.
+	/// <para/> False while the directory hasn't answered yet, and tested again on the next read.
 	/// <para/> Does not persist. Check and set this value at runtime and whenever Books is changed.
 	/// </summary>
-	public bool BooksCanWriteWindowsInvalidChars => !IsWindows && (m_BooksCanWriteWindowsInvalidChars ??= FileSystemTest.CanWriteWindowsInvalidChars(AudibleFileStorage.BooksDirectory));
+	public bool BooksCanWriteWindowsInvalidChars => !IsWindows && ((m_BooksCanWriteWindowsInvalidChars ??= TestBooksDirectory(FileSystemTest.CanWriteWindowsInvalidChars)) ?? false);
+
+	/// <summary>Null while the folder hasn't answered yet, so that the result isn't kept.</summary>
+	private bool? TestBooksDirectory(Func<LongPath?, bool> test)
+	{
+		var directory = AudibleFileStorage.BooksDirectory;
+		return directory is null && Books is LongPath books && DirectoryCreator.IsNotResponding(books) ? null : test(directory);
+	}
 
 	[Description("Overwrite existing files if they already exist?")]
 	public bool OverwriteExisting { get => GetNonString(defaultValue: false); set => SetNonString(value); }
@@ -192,11 +201,17 @@ public partial class Configuration
 	[Description("Minimum file duration (seconds)")]
 	public int MinimumFileDuration { get => Math.Max(0, GetNonString(defaultValue: 3)); set => SetNonString(value); }
 
+	[Description("Maximum file duration (seconds)")]
+	public int MaximumFileDuration { get => Math.Max(0, GetNonString(defaultValue: 0)); set => SetNonString(value); }
+
 	[Description("Merge Opening/End Credits into the following/preceding chapters")]
 	public bool MergeOpeningAndEndCredits { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
 	[Description("Strip \"(Unabridged)\" from audiobook metadata tags")]
 	public bool StripUnabridged { get => GetNonString(defaultValue: false); set => SetNonString(value); }
+
+	[Description("Use full book description as the Comment tag")]
+	public bool UseBookDescriptionAsComment { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
 	[Description("Strip audible branding from the start and end of audiobooks.\r\n(e.g. \"This is Audible\")")]
 	public bool StripAudibleBrandAudio { get => GetNonString(defaultValue: false); set => SetNonString(value); }
@@ -359,11 +374,11 @@ public partial class Configuration
 		set => SetNonString(value);
 	}
 
-	[Description("Experimental: virtual device to register as when signing in.")]
+	[Description("Virtual device to register as when signing in (always Android; legacy enum values retained for config compatibility).")]
 	public DeviceRegistrationKind DeviceRegistrationKind
 	{
-		get => GetNonString(defaultValue: DeviceRegistrationKind.CurrentAndroid);
-		set => SetNonString(value);
+		get => DeviceRegistrationKind.CurrentAndroid;
+		set => SetNonString(DeviceRegistrationKind.CurrentAndroid);
 	}
 
 	public DeviceRegistrationProfile GetDeviceRegistrationProfile()
@@ -419,6 +434,9 @@ public partial class Configuration
 	[Description("Show number of newly imported titles? When unchecked, no pop-up will appear after library scan.")]
 	public bool ShowImportedStats { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 
+	[Description("Show a notice when books are removed from the library?")]
+	public bool ShowRemoveToTrashNotice { get => GetNonString(defaultValue: true); set => SetNonString(value); }
+
 	[Description("Import episodes? (eg: podcasts) When unchecked, episodes will not be imported into Libation.")]
 	public bool ImportEpisodes { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 
@@ -434,8 +452,8 @@ public partial class Configuration
 	[Description("Use Libation's built-in web browser to log into Audible?")]
 	public bool UseWebView
 	{
-		get => IsRunningUnderSnap ? false : GetNonString(defaultValue: true);
-		set { if (!IsRunningUnderSnap) SetNonString(value); }
+		get => IsRunningInLinuxSandbox ? false : GetNonString(defaultValue: true);
+		set { if (!IsRunningInLinuxSandbox) SetNonString(value); }
 	}
 
 	[Description("Auto download books? After scan, download new books in 'checked' accounts.")]

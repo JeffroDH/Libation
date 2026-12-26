@@ -33,7 +33,11 @@ public enum ProcessBookResult
 	/// <summary>ADRM licenserequest failed with Sable acr:null; Widevine may work (see WidevineRecommendation).</summary>
 	WidevineRecommended,
 	/// <summary>Volume full on write; queue should stop (see ProcessQueueViewModel queue loop).</summary>
-	DiskFull
+	DiskFull,
+	/// <summary>An upload-only queue row whose upload to Audiobookshelf failed.</summary>
+	UploadFailed,
+	/// <summary>An upload-only queue row whose book had no audio files on disk to upload.</summary>
+	UploadNoFilesFound
 }
 
 public enum ProcessBookStatus
@@ -95,6 +99,8 @@ public class ProcessBookViewModel : ReactiveObject
 		(ProcessBookResult.LicenseDeniedThrottledRecovered, _) => "License denied (re-login needed)",
 		(ProcessBookResult.WidevineRecommended, _) => WidevineRecommendationUserMessage.QueueStatusText,
 		(ProcessBookResult.DiskFull, _) => "Disk full, queue stopped",
+		(ProcessBookResult.UploadFailed, _) => "Upload failed",
+		(ProcessBookResult.UploadNoFilesFound, _) => "No audio files to upload",
 		_ => Status.ToString(),
 	};
 
@@ -157,6 +163,10 @@ public class ProcessBookViewModel : ReactiveObject
 	{
 		ProcessBookResult result = ProcessBookResult.None;
 		var downloadedBook = false;
+		// Only a manual upload is the book's sole step. When upload is appended to a download it stays a
+		// courtesy step: its failure must not turn an otherwise successful liberation into a queue error.
+		uploadIsOnlyStep = Processes.Count == 1;
+		uploadOutcome = null;
 		try
 		{
 			// Run every queued step (decrypt, PDF, MP3, ...) in order so disk-full and other failures
@@ -215,14 +225,21 @@ public class ProcessBookViewModel : ReactiveObject
 			// Optional steps (e.g. PDF when the book has no supplement) use Validate() to mean "does not apply".
 			// Skip them instead of treating ProcessSingleAsync's "Validation failed" as a queue failure.
 			if (!processable.Validate(LibraryBook))
+			{
+				if (uploadIsOnlyStep && processable is UploadToAudiobookshelf)
+				{
+					LogError($"{procName}:  Validation failed");
+					return ProcessBookResult.UploadFailed;
+				}
 				return ProcessBookResult.Success;
+			}
 
 			LinkProcessable(processable);
 
 			var statusHandler = await processable.ProcessSingleAsync(LibraryBook, validate: true);
 
 			if (statusHandler.IsSuccess)
-				result = ProcessBookResult.Success;
+				result = UploadOnlyResult(processable);
 			else if (statusHandler.Errors.Contains("Cancelled"))
 			{
 				LogInfo($"{procName}:  Process was cancelled - {LibraryBook.Book}");
@@ -315,6 +332,26 @@ public class ProcessBookViewModel : ReactiveObject
 		return result;
 	}
 
+	private bool uploadIsOnlyStep;
+	private UploadToAudiobookshelf.UploadOutcome? uploadOutcome;
+
+	private ProcessBookResult UploadOnlyResult(Processable processable)
+	{
+		if (!uploadIsOnlyStep || processable is not UploadToAudiobookshelf)
+			return ProcessBookResult.Success;
+
+		return uploadOutcome switch
+		{
+			UploadToAudiobookshelf.UploadOutcome.NoFilesFound => ProcessBookResult.UploadNoFilesFound,
+			UploadToAudiobookshelf.UploadOutcome.Failed => ProcessBookResult.UploadFailed,
+			UploadToAudiobookshelf.UploadOutcome.Cancelled => ProcessBookResult.Cancelled,
+			_ => ProcessBookResult.Success
+		};
+	}
+
+	private void UploadToAudiobookshelf_OutcomeDetermined(object? sender, UploadToAudiobookshelf.UploadOutcomeEventArgs e)
+		=> uploadOutcome = e.Outcome;
+
 	private volatile bool cancellationRequested;
 
 	/// <summary>
@@ -352,17 +389,22 @@ public class ProcessBookViewModel : ReactiveObject
 
 		// Deliberately the field, not the property. See remarks.
 		var processable = _currentProcessable;
-		if (processable is not AudioDecodable audioDecodable)
+		if (processable is not (AudioDecodable or UploadToAudiobookshelf))
 			return;
 
 		try
 		{
-			await audioDecodable.CancelAsync();
+			await (processable switch
+			{
+				AudioDecodable audioDecodable => audioDecodable.CancelAsync(),
+				UploadToAudiobookshelf upload => upload.CancelAsync(),
+				_ => Task.CompletedTask
+			});
 		}
 		catch (Exception ex)
 		{
 			// Not CurrentProcessable.Name - that would throw a second time, out of the catch.
-			LogError($"{audioDecodable.Name}:  Error while cancelling", ex);
+			LogError($"{processable.Name}:  Error while cancelling", ex);
 		}
 	}
 
@@ -415,6 +457,10 @@ public class ProcessBookViewModel : ReactiveObject
 			audioDecodable.NarratorsDiscovered += AudioDecodable_NarratorsDiscovered;
 			audioDecodable.CoverImageDiscovered += AudioDecodable_CoverImageDiscovered;
 		}
+		else if (processable is UploadToAudiobookshelf upload)
+		{
+			upload.OutcomeDetermined += UploadToAudiobookshelf_OutcomeDetermined;
+		}
 	}
 
 	private void UnlinkProcessable(Processable processable)
@@ -425,7 +471,11 @@ public class ProcessBookViewModel : ReactiveObject
 		processable.StreamingProgressChanged -= Streamable_StreamingProgressChanged;
 		processable.StreamingTimeRemaining -= Streamable_StreamingTimeRemaining;
 
-		if (processable is AudioDecodable audioDecodable)
+		if (processable is UploadToAudiobookshelf upload)
+		{
+			upload.OutcomeDetermined -= UploadToAudiobookshelf_OutcomeDetermined;
+		}
+		else if (processable is AudioDecodable audioDecodable)
 		{
 			audioDecodable.RequestCoverArt -= AudioDecodable_RequestCoverArt;
 			audioDecodable.TitleDiscovered -= AudioDecodable_TitleDiscovered;

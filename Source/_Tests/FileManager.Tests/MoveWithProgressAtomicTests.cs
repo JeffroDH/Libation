@@ -147,4 +147,44 @@ public class MoveWithProgressAtomicTests
 		Assert.IsTrue(Path.GetFileName(partial).Length < 60, "independent of the destination's length");
 		Assert.IsTrue(partial.EndsWith(FileUtility.PartialFileExtension));
 	}
+
+	[TestMethod]
+	public async Task exdev_from_same_device_rename_falls_back_to_atomic_copy()
+	{
+		// Simulates Flatpak bind mounts sharing a device ID where rename(2) returns EXDEV.
+		var src = Source();
+		var expected = File.ReadAllBytes(src.FullName);
+		var renameAttempted = false;
+		var mover = new MoveWithProgress();
+
+		var ok = await mover.MoveSameDeviceOrCopyAsync(
+			src,
+			Dest,
+			overwrite: false,
+			CancellationToken.None,
+			(_, _, _) => { renameAttempted = true; return false; });
+
+		Assert.IsTrue(renameAttempted);
+		Assert.IsTrue(ok);
+		CollectionAssert.AreEqual(expected, File.ReadAllBytes(Dest.FullName));
+		Assert.IsFalse(File.Exists(src.FullName));
+		Assert.AreEqual(0, PartialFiles().Length);
+	}
+
+	[TestMethod]
+	public async Task same_device_atomic_rename_succeeds_without_copying()
+	{
+		var src = Source(1024);
+		var expected = File.ReadAllBytes(src.FullName);
+		var mover = new MoveWithProgress();
+		long reported = -1;
+		mover.MoveProgress += (_, e) => reported = e.TotalBytesTransferred;
+
+		var ok = await mover.MoveAsync(src.FullName, Dest.FullName, overwrite: false, CancellationToken.None);
+
+		Assert.IsTrue(ok);
+		CollectionAssert.AreEqual(expected, File.ReadAllBytes(Dest.FullName));
+		Assert.AreEqual(1024, reported);
+		Assert.IsFalse(File.Exists(src.FullName));
+	}
 }

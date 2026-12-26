@@ -15,9 +15,9 @@ public class BulkSetDownloadStatusTests
 	private static LibraryBook Book(LiberatedStatus bookStatus, LiberatedStatus? pdfStatus)
 		=> MockLibraryBook.CreateBook(bookStatus: bookStatus, pdfStatus: pdfStatus);
 
-	private static string[] Discover(LibraryBook libraryBook, bool setDownloaded, bool setPending, bool audioOnDisk, bool pdfOnDisk)
+	private static string[] Discover(LibraryBook libraryBook, bool setDownloaded, bool setPending, bool audioOnDisk, bool pdfOnDisk, bool unreachable = false)
 	{
-		var bulkSetStatus = new BulkSetDownloadStatus([libraryBook], setDownloaded, setPending, _ => audioOnDisk, _ => pdfOnDisk);
+		var bulkSetStatus = new BulkSetDownloadStatus([libraryBook], setDownloaded, setPending, _ => audioOnDisk, _ => pdfOnDisk, _ => unreachable);
 		bulkSetStatus.Discover();
 		return [.. bulkSetStatus.Messages];
 	}
@@ -60,6 +60,14 @@ public class BulkSetDownloadStatusTests
 		var messages = Discover(Book(LiberatedStatus.Liberated, LiberatedStatus.Liberated), setDownloaded: false, setPending: true, audioOnDisk: true, pdfOnDisk: false);
 
 		CollectionAssert.AreEqual(new[] { "1 PDF to 'Download Pending'" }, messages);
+	}
+
+	[TestMethod]
+	public void A_book_in_a_folder_that_does_not_respond_is_not_set_pending()
+	{
+		var messages = Discover(Book(LiberatedStatus.Liberated, LiberatedStatus.Liberated), setDownloaded: true, setPending: true, audioOnDisk: false, pdfOnDisk: false, unreachable: true);
+
+		Assert.AreEqual(0, messages.Length);
 	}
 
 	[TestMethod]

@@ -21,11 +21,16 @@ public class SeriesItem : ReactiveObject
 	public string? Title => Item.TitleWithSubtitle;
 	public SeriesButton Button { get; }
 	public Item Item { get; }
+	public bool IsFinished => LibraryBook?.Book.UserDefinedItem.IsFinished ?? false;
+	public string? Tags => LibraryBook?.Book.UserDefinedItem.Tags;
+	private readonly LibraryBook? LibraryBook;
 
-	private SeriesItem(Item item, string order, bool inLibrary, bool inWishList)
+	private SeriesItem(Item item, string order, LibraryBook? libraryBook, bool inWishList)
 	{
 		Item = item;
 		Order = new SeriesOrder(order);
+		LibraryBook = libraryBook;
+		var inLibrary = libraryBook is not null;
 		Button = Item.Plans?.Any(p => p.IsAyce) is true ? new AyceButton(item, inLibrary) : new WishlistButton(item, inLibrary, inWishList);
 		LoadCover(item.PictureId ?? Item.PictureLarge);
 		Button.PropertyChanged += DownloadButton_PropertyChanged;
@@ -129,10 +134,10 @@ public class SeriesItem : ReactiveObject
 			{
 				var order = item.Series?.Single(s => s.Asin == series.Asin).Sequence ?? "-1";
 				//Match the account/book in the database
-				var inLibrary = fullLib.Any(lb => lb.Account == libraryBook.Account && lb.Book.AudibleProductId == item.ProductId && !lb.AbsentFromLastScan);
+				var libraryBookEntry = fullLib.FirstOrDefault(lb => lb.Account == libraryBook.Account && lb.Book.AudibleProductId == item.ProductId && !lb.AbsentFromLastScan);
 				var inWishList = wishlistAsins.Contains(item.Asin);
 
-				seriesEntries[series].Add(new SeriesItem(item, order, inLibrary, inWishList));
+				seriesEntries[series].Add(new SeriesItem(item, order, libraryBookEntry, inWishList));
 			}
 		}
 

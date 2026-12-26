@@ -235,9 +235,13 @@ public class ProductsDisplayViewModel : ViewModelBase
 		#endregion
 
 		await Filter(FilterString);
+
+		// The collection stops the whole app for a few frames, so show the changes first.
+		await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
 		GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
 
-		//Resubscribe after all changes to the list have been made
+		//Resubscribe after all changes to the list have been made. Once, also when two updates overlapped.
+		GridEntries.CollectionChanged -= GridEntries_CollectionChanged;
 		GridEntries.CollectionChanged += GridEntries_CollectionChanged;
 		GridEntries_CollectionChanged();
 	}
@@ -348,7 +352,13 @@ public class ProductsDisplayViewModel : ViewModelBase
 		if (SOURCE.Count == 0)
 			return;
 
-		var results = SearchEngine?.GetSearchResultSet(searchString);
+		// Not on the UI thread, because a search waits for an index update that is under way.
+		var results = await Task.Run(() => SearchEngine?.GetSearchResultSet(searchString));
+
+		// The user already filtered by something else
+		if (FilterString != searchString)
+			return;
+
 		FilteredInGridEntries = SOURCE.FilterEntries(results);
 
 		await refreshGrid();
@@ -361,21 +371,27 @@ public class ProductsDisplayViewModel : ViewModelBase
 			&& lbe.Parent?.Liberate?.Expanded != true)
 			return false;
 
-		if (FilteredInGridEntries is null) return true;
-
-		return FilteredInGridEntries.Contains(item);
+		// Looked up as a GridEntry: given an object, Contains is the LINQ method, which searches the whole set.
+		return FilteredInGridEntries is null || (item is GridEntry entry && FilteredInGridEntries.Contains(entry));
 	}
 
 	private async void SearchEngineCommands_SearchEngineUpdated(object? sender, EventArgs? e)
 	{
-
-		var searchResultSet = SearchEngine?.GetSearchResultSet(FilterString);
-		var filterResults = SOURCE.FilterEntries(searchResultSet);
-
-		if (FilteredInGridEntries.SearchSetsDiffer(filterResults))
+		try
 		{
-			FilteredInGridEntries = filterResults;
-			await refreshGrid();
+			var searchResultSet = SearchEngine?.GetSearchResultSet(FilterString);
+			var filterResults = SOURCE.FilterEntries(searchResultSet);
+
+			if (FilteredInGridEntries.SearchSetsDiffer(filterResults))
+			{
+				FilteredInGridEntries = filterResults;
+				await refreshGrid();
+			}
+		}
+		catch (Exception ex)
+		{
+			// The filter is still the bad one while the user is being told about it. Nothing catches what escapes from here.
+			Serilog.Log.Logger.Error(ex, "Could not filter again after the search index was updated.");
 		}
 	}
 
@@ -430,9 +446,10 @@ public class ProductsDisplayViewModel : ViewModelBase
 
 		//The RemoveBooksAsync will fire LibrarySizeChanged, which calls ProductsDisplay2.Display(),
 		//so there's no need to remove books from the grid display here.
-		await booksToRemove.RemoveBooksAsync();
+		int removedCount = await booksToRemove.RemoveBooksAsync();
 
 		RemovableCountChanged?.Invoke(this, 0);
+		await LibationAvalonia.Dialogs.RemoveToTrashDialog.ShowIfNeededAsync(null, removedCount);
 	}
 
 	public async Task ScanAndRemoveBooksAsync(params Account[] accounts)
@@ -457,12 +474,16 @@ public class ProductsDisplayViewModel : ViewModelBase
 				.Select(lbe => lbe.LibraryBook)
 				.Where(lb => !lb.Book.HasLiberated());
 
-			var removedBooks = await LibraryCommands.FindInactiveBooks(lib, accounts);
+			var inactive = await LibraryCommands.FindInactiveBooks(lib, accounts);
 
-			var removable = allBooks.Where(lbe => removedBooks.Any(rb => rb.Book.AudibleProductId == lbe.AudibleProductId)).ToList();
+			var inactiveIds = inactive.Books.Select(rb => rb.Book.AudibleProductId).ToHashSet();
+			var removable = allBooks.Where(lbe => inactiveIds.Contains(lbe.AudibleProductId)).ToList();
 
 			foreach (var r in removable)
 				r.Remove = true;
+
+			if (inactive.Warning is not null)
+				await MessageBox.Show(null, inactive.Warning, "Some books were left unchecked", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 		}
 		catch (OperationCanceledException)
 		{
@@ -521,6 +542,7 @@ public class ProductsDisplayViewModel : ViewModelBase
 	public DataGridLength ProductRatingWidth { get => getColumnWidth("ProductRating", 95); set => setColumnWidth("ProductRating", value); }
 	public DataGridLength PurchaseDateWidth { get => getColumnWidth("PurchaseDate", 75); set => setColumnWidth("PurchaseDate", value); }
 	public DataGridLength MyRatingWidth { get => getColumnWidth("MyRating", 95); set => setColumnWidth("MyRating", value); }
+	public DataGridLength IsFinishedWidth { get => getColumnWidth(nameof(GridEntry.IsFinished), 80); set => setColumnWidth(nameof(GridEntry.IsFinished), value); }
 	public DataGridLength MiscWidth { get => getColumnWidth("Misc", 140); set => setColumnWidth("Misc", value); }
 	public DataGridLength IncludedUntilWidth { get => getColumnWidth("IncludedUntil", 140); set => setColumnWidth("IncludedUntil", value); }
 	public DataGridLength LastDownloadWidth { get => getColumnWidth("LastDownload", 100); set => setColumnWidth("LastDownload", value); }

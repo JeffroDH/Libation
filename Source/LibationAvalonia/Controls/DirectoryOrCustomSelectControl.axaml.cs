@@ -14,6 +14,20 @@ namespace LibationAvalonia.Controls;
 
 public partial class DirectoryOrCustomSelectControl : UserControl
 {
+	// Declared before KnownDirectoriesProperty: static field initializers run in textual order, and the
+	// property registration below reads this value as its default. Declared after it, the default was null.
+	public static IList<Configuration.KnownDirectories> DefaultKnownDirectories { get; }
+		= Configuration.SelectableKnownDirectories(
+		[
+			Configuration.KnownDirectories.WinTemp,
+			Configuration.KnownDirectories.UserProfile,
+			Configuration.KnownDirectories.ApplicationData,
+			Configuration.KnownDirectories.AppDir,
+			Configuration.KnownDirectories.MyMusic,
+			Configuration.KnownDirectories.MyDocs,
+			Configuration.KnownDirectories.LibationFiles
+		]);
+
 	public static readonly StyledProperty<IList<Configuration.KnownDirectories>?> KnownDirectoriesProperty =
 	AvaloniaProperty.Register<DirectoryOrCustomSelectControl, IList<Configuration.KnownDirectories>?>(nameof(KnownDirectories), DefaultKnownDirectories);
 
@@ -41,14 +55,6 @@ public partial class DirectoryOrCustomSelectControl : UserControl
 		set => SetValue(SubDirectoryProperty, value);
 	}
 
-	public static IList<Configuration.KnownDirectories> DefaultKnownDirectories => [
-		Configuration.KnownDirectories.WinTemp,
-		Configuration.KnownDirectories.UserProfile,
-		Configuration.KnownDirectories.ApplicationData,
-		Configuration.KnownDirectories.AppDir,
-		Configuration.KnownDirectories.MyMusic,
-		Configuration.KnownDirectories.MyDocs,
-		Configuration.KnownDirectories.LibationFiles];
 
 	private readonly AvaloniaList<KnownDirectoryItem> _knownDirNames;
 	public DirectoryOrCustomSelectControl()
@@ -134,7 +140,8 @@ public partial class DirectoryOrCustomSelectControl : UserControl
 			AllowMultiple = false
 		};
 
-		var start = FolderPickerInitialPath.GetExistingDirectoryOrNull(tboxCustomDirPath.Text);
+		var customPath = tboxCustomDirPath.Text;
+		var start = await Task.Run(() => FolderPickerInitialPath.GetExistingDirectoryOrNull(customPath));
 		if (start is not null)
 		{
 			var loc = await window.StorageProvider.TryGetFolderFromPathAsync(start);

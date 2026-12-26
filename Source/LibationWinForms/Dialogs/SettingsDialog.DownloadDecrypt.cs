@@ -25,6 +25,15 @@ public partial class SettingsDialog
 		form.ShowDialog(this);
 	}
 
+	private void Reload_DownloadDecryptConversionSettings(Configuration config)
+	{
+		folderTemplateTb.Text = config.FolderTemplate;
+		fileTemplateTb.Text = config.FileTemplate;
+		chapterFileTemplateTb.Text = config.ChapterFileTemplate;
+		useCoverAsFolderIconCb.Checked = config.UseCoverAsFolderIcon;
+		saveMetadataToFileCbox.Checked = config.SaveMetadataToFile;
+	}
+
 	private void Load_DownloadDecrypt(Configuration config)
 	{
 		Load_DailyDownloadLimit(config);

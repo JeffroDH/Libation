@@ -68,6 +68,10 @@ namespace LibationWinForms.Dialogs
 			gridFontScaleFactorLbl = new System.Windows.Forms.Label();
 			gridFontScaleFactorTbar = new System.Windows.Forms.TrackBar();
 			tokenStorageGb = new System.Windows.Forms.GroupBox();
+			conversionSettingsGb = new System.Windows.Forms.GroupBox();
+			conversionSettingsDescLbl = new System.Windows.Forms.Label();
+			exportConversionSettingsBtn = new System.Windows.Forms.Button();
+			importConversionSettingsBtn = new System.Windows.Forms.Button();
 			updateExistingTokensBtn = new System.Windows.Forms.Button();
 			exportMasterKeyBtn = new System.Windows.Forms.Button();
 			osSecretStoreUnavailableLbl = new System.Windows.Forms.Label();
@@ -86,9 +90,8 @@ namespace LibationWinForms.Dialogs
 			autoDownloadEpisodesCb = new System.Windows.Forms.CheckBox();
 			autoScanCb = new System.Windows.Forms.CheckBox();
 			showImportedStatsCb = new System.Windows.Forms.CheckBox();
+			showRemoveToTrashNoticeCb = new System.Windows.Forms.CheckBox();
 			useWebViewCb = new System.Windows.Forms.CheckBox();
-			deviceRegistrationLbl = new System.Windows.Forms.Label();
-			deviceRegistrationCb = new System.Windows.Forms.ComboBox();
 			tab3DownloadDecrypt = new System.Windows.Forms.TabPage();
 			saveMetadataToFileCbox = new System.Windows.Forms.CheckBox();
 			useCoverAsFolderIconCb = new System.Windows.Forms.CheckBox();
@@ -122,7 +125,10 @@ namespace LibationWinForms.Dialogs
 			audiobookFixupsGb = new System.Windows.Forms.GroupBox();
 			minFileDurationLbl = new System.Windows.Forms.Label();
 			minFileDurationNud = new System.Windows.Forms.NumericUpDown();
+			maxFileDurationLbl = new System.Windows.Forms.Label();
+			maxFileDurationNud = new System.Windows.Forms.NumericUpDown();
 			stripUnabridgedCbox = new System.Windows.Forms.CheckBox();
+			useBookDescriptionAsCommentCbox = new System.Windows.Forms.CheckBox();
 			chapterTitleTemplateGb = new System.Windows.Forms.GroupBox();
 			chapterTitleTemplateBtn = new System.Windows.Forms.Button();
 			chapterTitleTemplateTb = new System.Windows.Forms.TextBox();
@@ -164,6 +170,7 @@ namespace LibationWinForms.Dialogs
 			retainAaxFileCbox = new System.Windows.Forms.CheckBox();
 			downloadCoverArtCbox = new System.Windows.Forms.CheckBox();
 			createCueSheetCbox = new System.Windows.Forms.CheckBox();
+			saveMetadataToFileAudioCbox = new System.Windows.Forms.CheckBox();
 			tab5Audiobookshelf = new System.Windows.Forms.TabPage();
 			absEnabledCb = new System.Windows.Forms.CheckBox();
 			absIncludePdfsCb = new System.Windows.Forms.CheckBox();
@@ -196,6 +203,7 @@ namespace LibationWinForms.Dialogs
 			tab4AudioFileOptions.SuspendLayout();
 			audiobookFixupsGb.SuspendLayout();
 			((System.ComponentModel.ISupportInitialize)minFileDurationNud).BeginInit();
+			((System.ComponentModel.ISupportInitialize)maxFileDurationNud).BeginInit();
 			chapterTitleTemplateGb.SuspendLayout();
 			lameOptionsGb.SuspendLayout();
 			lameBitrateGb.SuspendLayout();
@@ -403,7 +411,7 @@ namespace LibationWinForms.Dialogs
 			// stripAudibleBrandingCbox
 			// 
 			stripAudibleBrandingCbox.AutoSize = true;
-			stripAudibleBrandingCbox.Location = new System.Drawing.Point(13, 88);
+			stripAudibleBrandingCbox.Location = new System.Drawing.Point(13, 118);
 			stripAudibleBrandingCbox.Name = "stripAudibleBrandingCbox";
 			stripAudibleBrandingCbox.Size = new System.Drawing.Size(143, 34);
 			stripAudibleBrandingCbox.TabIndex = 16;
@@ -512,6 +520,7 @@ namespace LibationWinForms.Dialogs
 			tab1ImportantSettings.Controls.Add(label22);
 			tab1ImportantSettings.Controls.Add(groupBox1);
 			tab1ImportantSettings.Controls.Add(tokenStorageGb);
+			tab1ImportantSettings.Controls.Add(conversionSettingsGb);
 			tab1ImportantSettings.Controls.Add(booksGb);
 			tab1ImportantSettings.Controls.Add(logsBtn);
 			tab1ImportantSettings.Controls.Add(loggingLevelCb);
@@ -675,6 +684,51 @@ namespace LibationWinForms.Dialogs
 			exportMasterKeyBtn.Text = "Export encryption key...";
 			exportMasterKeyBtn.UseVisualStyleBackColor = true;
 			exportMasterKeyBtn.Click += exportMasterKeyBtn_Click;
+			//
+			// conversionSettingsGb
+			//
+			conversionSettingsGb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			conversionSettingsGb.Controls.Add(conversionSettingsDescLbl);
+			conversionSettingsGb.Controls.Add(exportConversionSettingsBtn);
+			conversionSettingsGb.Controls.Add(importConversionSettingsBtn);
+			conversionSettingsGb.Location = new System.Drawing.Point(6, 595);
+			conversionSettingsGb.Name = "conversionSettingsGb";
+			conversionSettingsGb.Size = new System.Drawing.Size(810, 90);
+			conversionSettingsGb.TabIndex = 15;
+			conversionSettingsGb.TabStop = false;
+			conversionSettingsGb.Text = "[Conversion settings]";
+			//
+			// conversionSettingsDescLbl
+			//
+			conversionSettingsDescLbl.AutoSize = true;
+			conversionSettingsDescLbl.Location = new System.Drawing.Point(8, 20);
+			conversionSettingsDescLbl.MaximumSize = new System.Drawing.Size(780, 0);
+			conversionSettingsDescLbl.Name = "conversionSettingsDescLbl";
+			conversionSettingsDescLbl.Size = new System.Drawing.Size(100, 15);
+			conversionSettingsDescLbl.TabIndex = 2;
+			conversionSettingsDescLbl.Text = "[Conversion settings description]";
+			//
+			// exportConversionSettingsBtn
+			//
+			exportConversionSettingsBtn.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+			exportConversionSettingsBtn.Location = new System.Drawing.Point(438, 54);
+			exportConversionSettingsBtn.Name = "exportConversionSettingsBtn";
+			exportConversionSettingsBtn.Size = new System.Drawing.Size(170, 27);
+			exportConversionSettingsBtn.TabIndex = 0;
+			exportConversionSettingsBtn.Text = "Export conversion settings...";
+			exportConversionSettingsBtn.UseVisualStyleBackColor = true;
+			exportConversionSettingsBtn.Click += exportConversionSettingsBtn_Click;
+			//
+			// importConversionSettingsBtn
+			//
+			importConversionSettingsBtn.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+			importConversionSettingsBtn.Location = new System.Drawing.Point(618, 54);
+			importConversionSettingsBtn.Name = "importConversionSettingsBtn";
+			importConversionSettingsBtn.Size = new System.Drawing.Size(180, 27);
+			importConversionSettingsBtn.TabIndex = 1;
+			importConversionSettingsBtn.Text = "Import conversion settings...";
+			importConversionSettingsBtn.UseVisualStyleBackColor = true;
+			importConversionSettingsBtn.Click += importConversionSettingsBtn_Click;
 			// 
 			// osSecretStoreUnavailableLbl
 			// 
@@ -800,9 +854,8 @@ namespace LibationWinForms.Dialogs
 			tab2ImportLibrary.Controls.Add(autoDownloadEpisodesCb);
 			tab2ImportLibrary.Controls.Add(autoScanCb);
 			tab2ImportLibrary.Controls.Add(showImportedStatsCb);
+			tab2ImportLibrary.Controls.Add(showRemoveToTrashNoticeCb);
 			tab2ImportLibrary.Controls.Add(useWebViewCb);
-			tab2ImportLibrary.Controls.Add(deviceRegistrationLbl);
-			tab2ImportLibrary.Controls.Add(deviceRegistrationCb);
 			tab2ImportLibrary.Controls.Add(importEpisodesCb);
 			tab2ImportLibrary.Controls.Add(downloadEpisodesCb);
 			tab2ImportLibrary.Location = new System.Drawing.Point(4, 24);
@@ -851,6 +904,16 @@ namespace LibationWinForms.Dialogs
 			showImportedStatsCb.TabIndex = 2;
 			showImportedStatsCb.Text = "[show imported stats desc]";
 			showImportedStatsCb.UseVisualStyleBackColor = true;
+			//
+			// showRemoveToTrashNoticeCb
+			//
+			showRemoveToTrashNoticeCb.AutoSize = true;
+			showRemoveToTrashNoticeCb.Location = new System.Drawing.Point(6, 232);
+			showRemoveToTrashNoticeCb.Name = "showRemoveToTrashNoticeCb";
+			showRemoveToTrashNoticeCb.Size = new System.Drawing.Size(250, 19);
+			showRemoveToTrashNoticeCb.TabIndex = 10;
+			showRemoveToTrashNoticeCb.Text = "[show remove to trash notice desc]";
+			showRemoveToTrashNoticeCb.UseVisualStyleBackColor = true;
 			// 
 			// useWebViewCb
 			// 
@@ -861,24 +924,6 @@ namespace LibationWinForms.Dialogs
 			useWebViewCb.TabIndex = 3;
 			useWebViewCb.Text = "[use webview desc]";
 			useWebViewCb.UseVisualStyleBackColor = true;
-			// 
-			// deviceRegistrationLbl
-			// 
-			deviceRegistrationLbl.AutoSize = true;
-			deviceRegistrationLbl.Location = new System.Drawing.Point(6, 81);
-			deviceRegistrationLbl.Name = "deviceRegistrationLbl";
-			deviceRegistrationLbl.Size = new System.Drawing.Size(139, 15);
-			deviceRegistrationLbl.TabIndex = 4;
-			deviceRegistrationLbl.Text = "[device registration desc]";
-			// 
-			// deviceRegistrationCb
-			// 
-			deviceRegistrationCb.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-			deviceRegistrationCb.FormattingEnabled = true;
-			deviceRegistrationCb.Location = new System.Drawing.Point(6, 100);
-			deviceRegistrationCb.Name = "deviceRegistrationCb";
-			deviceRegistrationCb.Size = new System.Drawing.Size(520, 23);
-			deviceRegistrationCb.TabIndex = 5;
 			// 
 			// tab3DownloadDecrypt
 			// 
@@ -1131,6 +1176,7 @@ namespace LibationWinForms.Dialogs
 			tab4AudioFileOptions.Controls.Add(retainAaxFileCbox);
 			tab4AudioFileOptions.Controls.Add(downloadCoverArtCbox);
 			tab4AudioFileOptions.Controls.Add(createCueSheetCbox);
+			tab4AudioFileOptions.Controls.Add(saveMetadataToFileAudioCbox);
 			tab4AudioFileOptions.Controls.Add(allowLibationFixupCbox);
 			tab4AudioFileOptions.Location = new System.Drawing.Point(4, 24);
 			tab4AudioFileOptions.Name = "tab4AudioFileOptions";
@@ -1229,12 +1275,15 @@ namespace LibationWinForms.Dialogs
 			// 
 			audiobookFixupsGb.Controls.Add(minFileDurationLbl);
 			audiobookFixupsGb.Controls.Add(minFileDurationNud);
+			audiobookFixupsGb.Controls.Add(maxFileDurationLbl);
+			audiobookFixupsGb.Controls.Add(maxFileDurationNud);
 			audiobookFixupsGb.Controls.Add(splitFilesByChapterCbox);
 			audiobookFixupsGb.Controls.Add(stripUnabridgedCbox);
 			audiobookFixupsGb.Controls.Add(stripAudibleBrandingCbox);
+			audiobookFixupsGb.Controls.Add(useBookDescriptionAsCommentCbox);
 			audiobookFixupsGb.Location = new System.Drawing.Point(6, 229);
 			audiobookFixupsGb.Name = "audiobookFixupsGb";
-			audiobookFixupsGb.Size = new System.Drawing.Size(416, 153);
+			audiobookFixupsGb.Size = new System.Drawing.Size(416, 200);
 			audiobookFixupsGb.TabIndex = 14;
 			audiobookFixupsGb.TabStop = false;
 			audiobookFixupsGb.Text = "Audiobook Fix-ups";
@@ -1257,23 +1306,52 @@ namespace LibationWinForms.Dialogs
 			minFileDurationNud.Size = new System.Drawing.Size(51, 23);
 			minFileDurationNud.TabIndex = 17;
 			minFileDurationNud.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
-			// 
+			//
+			// maxFileDurationLbl
+			//
+			maxFileDurationLbl.AutoSize = true;
+			maxFileDurationLbl.Location = new System.Drawing.Point(34, 69);
+			maxFileDurationLbl.Margin = new System.Windows.Forms.Padding(0, 0, 2, 0);
+			maxFileDurationLbl.Name = "maxFileDurationLbl";
+			maxFileDurationLbl.Size = new System.Drawing.Size(164, 15);
+			maxFileDurationLbl.TabIndex = 31;
+			maxFileDurationLbl.Text = "[MaximumFileDuration desc]";
+			//
+			// maxFileDurationNud
+			//
+			maxFileDurationNud.Location = new System.Drawing.Point(243, 66);
+			maxFileDurationNud.Maximum = new decimal(new int[] { 7200, 0, 0, 0 });
+			maxFileDurationNud.Name = "maxFileDurationNud";
+			maxFileDurationNud.Size = new System.Drawing.Size(51, 23);
+			maxFileDurationNud.TabIndex = 32;
+			maxFileDurationNud.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
+			//
 			// stripUnabridgedCbox
-			// 
+			//
 			stripUnabridgedCbox.AutoSize = true;
-			stripUnabridgedCbox.Location = new System.Drawing.Point(13, 63);
+			stripUnabridgedCbox.Location = new System.Drawing.Point(13, 92);
 			stripUnabridgedCbox.Name = "stripUnabridgedCbox";
 			stripUnabridgedCbox.Size = new System.Drawing.Size(147, 19);
 			stripUnabridgedCbox.TabIndex = 15;
 			stripUnabridgedCbox.Text = "[StripUnabridged desc]";
 			stripUnabridgedCbox.UseVisualStyleBackColor = true;
 			// 
+			// useBookDescriptionAsCommentCbox
+			//
+			useBookDescriptionAsCommentCbox.AutoSize = true;
+			useBookDescriptionAsCommentCbox.Location = new System.Drawing.Point(13, 157);
+			useBookDescriptionAsCommentCbox.Name = "useBookDescriptionAsCommentCbox";
+			useBookDescriptionAsCommentCbox.Size = new System.Drawing.Size(235, 19);
+			useBookDescriptionAsCommentCbox.TabIndex = 30;
+			useBookDescriptionAsCommentCbox.Text = "[UseBookDescriptionAsComment desc]";
+			useBookDescriptionAsCommentCbox.UseVisualStyleBackColor = true;
+			//
 			// chapterTitleTemplateGb
 			// 
 			chapterTitleTemplateGb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 			chapterTitleTemplateGb.Controls.Add(chapterTitleTemplateBtn);
 			chapterTitleTemplateGb.Controls.Add(chapterTitleTemplateTb);
-			chapterTitleTemplateGb.Location = new System.Drawing.Point(3, 388);
+			chapterTitleTemplateGb.Location = new System.Drawing.Point(3, 431);
 			chapterTitleTemplateGb.Name = "chapterTitleTemplateGb";
 			chapterTitleTemplateGb.Size = new System.Drawing.Size(847, 54);
 			chapterTitleTemplateGb.TabIndex = 18;
@@ -1746,6 +1824,17 @@ namespace LibationWinForms.Dialogs
 			createCueSheetCbox.UseVisualStyleBackColor = true;
 			createCueSheetCbox.CheckedChanged += allowLibationFixupCbox_CheckedChanged;
 			// 
+			// saveMetadataToFileAudioCbox
+			// 
+			saveMetadataToFileAudioCbox.AutoSize = true;
+			saveMetadataToFileAudioCbox.Location = new System.Drawing.Point(210, 60);
+			saveMetadataToFileAudioCbox.Name = "saveMetadataToFileAudioCbox";
+			saveMetadataToFileAudioCbox.Size = new System.Drawing.Size(260, 19);
+			saveMetadataToFileAudioCbox.TabIndex = 7;
+			saveMetadataToFileAudioCbox.Text = "[SaveMetadataToFile desc]";
+			saveMetadataToFileAudioCbox.UseVisualStyleBackColor = true;
+			saveMetadataToFileAudioCbox.CheckedChanged += saveMetadataToFileAudioCbox_CheckedChanged;
+			// 
 			// tab5Audiobookshelf
 			// 
 			tab5Audiobookshelf.AutoScroll = true;
@@ -1941,6 +2030,7 @@ namespace LibationWinForms.Dialogs
 			audiobookFixupsGb.ResumeLayout(false);
 			audiobookFixupsGb.PerformLayout();
 			((System.ComponentModel.ISupportInitialize)minFileDurationNud).EndInit();
+			((System.ComponentModel.ISupportInitialize)maxFileDurationNud).EndInit();
 			chapterTitleTemplateGb.ResumeLayout(false);
 			chapterTitleTemplateGb.PerformLayout();
 			lameOptionsGb.ResumeLayout(false);
@@ -2007,10 +2097,12 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.TextBox folderTemplateTb;
 		private System.Windows.Forms.Label folderTemplateLbl;
 		private System.Windows.Forms.CheckBox showImportedStatsCb;
+		private System.Windows.Forms.CheckBox showRemoveToTrashNoticeCb;
 		private System.Windows.Forms.CheckBox stripAudibleBrandingCbox;
 		private System.Windows.Forms.TabPage tab4AudioFileOptions;
 		private System.Windows.Forms.CheckBox retainAaxFileCbox;
 		private System.Windows.Forms.CheckBox stripUnabridgedCbox;
+		private System.Windows.Forms.CheckBox useBookDescriptionAsCommentCbox;
 		private System.Windows.Forms.GroupBox lameOptionsGb;
 		private System.Windows.Forms.CheckBox lameDownsampleMonoCbox;
 		private System.Windows.Forms.GroupBox lameBitrateGb;
@@ -2042,10 +2134,9 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.Label label17;
 		private System.Windows.Forms.Label label16;
 		private System.Windows.Forms.CheckBox createCueSheetCbox;
+		private System.Windows.Forms.CheckBox saveMetadataToFileAudioCbox;
 		private System.Windows.Forms.CheckBox autoScanCb;
 		private System.Windows.Forms.CheckBox useWebViewCb;
-		private System.Windows.Forms.Label deviceRegistrationLbl;
-		private System.Windows.Forms.ComboBox deviceRegistrationCb;
 		private System.Windows.Forms.CheckBox checkForUpgradesCbox;
 		private System.Windows.Forms.CheckBox downloadCoverArtCbox;
 		private System.Windows.Forms.CheckBox autoDownloadEpisodesCb;
@@ -2094,6 +2185,8 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.CheckBox importPlusTitlesCb;
 		private System.Windows.Forms.Label minFileDurationLbl;
 		private System.Windows.Forms.NumericUpDown minFileDurationNud;
+		private System.Windows.Forms.Label maxFileDurationLbl;
+		private System.Windows.Forms.NumericUpDown maxFileDurationNud;
 		private System.Windows.Forms.TabPage tab5Audiobookshelf;
 		private System.Windows.Forms.CheckBox absEnabledCb;
 		private System.Windows.Forms.CheckBox absIncludePdfsCb;
@@ -2109,5 +2202,9 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.Label absFolderLbl;
 		private System.Windows.Forms.ComboBox absFolderCb;
 		private System.Windows.Forms.CheckBox preReleaseCbox;
+		private System.Windows.Forms.GroupBox conversionSettingsGb;
+		private System.Windows.Forms.Label conversionSettingsDescLbl;
+		private System.Windows.Forms.Button exportConversionSettingsBtn;
+		private System.Windows.Forms.Button importConversionSettingsBtn;
 	}
 }

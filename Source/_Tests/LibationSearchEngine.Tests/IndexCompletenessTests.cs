@@ -80,6 +80,18 @@ public class IndexCompletenessTests
 	}
 
 	[TestMethod]
+	public void an_unindexable_book_does_not_cost_the_books_after_it_their_update()
+	{
+		var engine = new SearchEngine(indexDirectory);
+		engine.CreateNewIndex([book(PRESENT), book(THIRD)]);
+
+		engine.UpdateBooks([bookThatCannotBeIndexed(), book(THIRD, absentFromLastScan: true)]);
+
+		search("Absent").Should().BeEquivalentTo([THIRD]);
+		search("*:*").Should().BeEquivalentTo([PRESENT, THIRD]);
+	}
+
+	[TestMethod]
 	public void a_library_that_indexes_cleanly_reports_no_failures()
 		=> new SearchEngine(indexDirectory).CreateNewIndex([book(PRESENT), book(ABSENT)]).Should().Be(0);
 

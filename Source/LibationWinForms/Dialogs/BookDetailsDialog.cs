@@ -2,6 +2,7 @@
 using DataLayer;
 using Dinah.Core;
 using LibationFileManager;
+using LibationUiBase.GridView;
 using System;
 using System.Linq;
 using System.Windows.Forms;
@@ -17,9 +18,15 @@ public partial class BookDetailsDialog : Form
 		public override string? ToString() => Text;
 	}
 
+	// Null when the user left the value alone. A download can finish while this dialog is open, and saving the
+	// values it opened with would undo that.
 	public string? NewTags { get; private set; }
-	public LiberatedStatus BookLiberatedStatus { get; private set; }
+	public LiberatedStatus? BookLiberatedStatus { get; private set; }
 	public LiberatedStatus? PdfLiberatedStatus { get; private set; }
+
+	private string? originalTags;
+	private object? originalBookItem;
+	private object? originalPdfItem;
 
 	private Book? Book => LibraryBook?.Book;
 
@@ -30,7 +37,18 @@ public partial class BookDetailsDialog : Form
 		audibleLink.SetLinkLabelColors();
 	}
 
-	public LibraryBook? LibraryBook
+	/// <summary>The grid row being edited. Its <see cref="GridEntry.LibraryBook"/> can be replaced while this window is open.</summary>
+	public LibraryBookEntry? Entry
+	{
+		get => field;
+		set
+		{
+			field = value;
+			LibraryBook = field?.LibraryBook;
+		}
+	}
+
+	private LibraryBook? LibraryBook
 	{
 		get => field;
 		set
@@ -82,7 +100,7 @@ public partial class BookDetailsDialog : Form
 
 		this.detailsTb.Text = t;
 	}
-	private void initTags() => this.newTagsTb.Text = Book?.UserDefinedItem.Tags;
+	private void initTags() => this.newTagsTb.Text = originalTags = Book?.UserDefinedItem.Tags ?? "";
 	private void initLiberated()
 	{
 		if (Book is null)
@@ -98,6 +116,7 @@ public partial class BookDetailsDialog : Form
 				this.bookLiberatedCb.Items.Add(new liberatedComboBoxItem { Status = LiberatedStatus.Error, Text = "Error" });
 
 			setDefaultComboBox(this.bookLiberatedCb, status);
+			originalBookItem = this.bookLiberatedCb.SelectedItem;
 		}
 
 		{
@@ -110,6 +129,7 @@ public partial class BookDetailsDialog : Form
 				this.pdfLiberatedCb.Items.Add(new liberatedComboBoxItem { Status = LiberatedStatus.NotLiberated, Text = "Download Pending" });
 
 				setDefaultComboBox(this.pdfLiberatedCb, status);
+				originalPdfItem = this.pdfLiberatedCb.SelectedItem;
 			}
 		}
 	}
@@ -130,18 +150,21 @@ public partial class BookDetailsDialog : Form
 
 	private async void saveBtn_Click(object sender, EventArgs e)
 	{
-		NewTags = this.newTagsTb.Text;
-		if (bookLiberatedCb.SelectedItem is liberatedComboBoxItem bStatus)
-			BookLiberatedStatus = bStatus.Status;
+		NewTags = this.newTagsTb.Text != originalTags ? this.newTagsTb.Text : null;
+		BookLiberatedStatus = bookLiberatedCb.SelectedItem is liberatedComboBoxItem bStatus && bStatus != originalBookItem ? bStatus.Status : null;
+		PdfLiberatedStatus = pdfLiberatedCb.Enabled && pdfLiberatedCb.SelectedItem is liberatedComboBoxItem pStatus && pStatus != originalPdfItem ? pStatus.Status : null;
 
-		if (pdfLiberatedCb.Enabled && pdfLiberatedCb.SelectedItem is liberatedComboBoxItem pStatus)
-			PdfLiberatedStatus = pStatus.Status;
-
-		if (LibraryBook is null)
+		if (Entry is not { } entry)
 			return;
 
+		var (savedTags, savedBookItem, savedPdfItem) = (this.newTagsTb.Text, bookLiberatedCb.SelectedItem, pdfLiberatedCb.SelectedItem);
+
 		Invoke(() => saveBtn.Enabled = cancelBtn.Enabled = false);
-		await LibraryBook.UpdateUserDefinedItemAsync(NewTags, BookLiberatedStatus, PdfLiberatedStatus);
+		await entry.LibraryBook.UpdateUserDefinedItemAsync(NewTags, BookLiberatedStatus, PdfLiberatedStatus);
+		// This window stays open after saving, so the next save compares against these.
+		// Unless another book was opened in it meanwhile, which has its own.
+		if (Entry == entry)
+			(originalTags, originalBookItem, originalPdfItem) = (savedTags, savedBookItem, savedPdfItem);
 		Invoke(() => saveBtn.Enabled = cancelBtn.Enabled = true);
 	}
 

@@ -99,7 +99,8 @@ public partial class ImageDisplay : Form
 	{
 		SaveFileDialog saveFileDialog = new();
 		saveFileDialog.Filter = "jpeg|*.jpg";
-		saveFileDialog.InitialDirectory = Directory.Exists(BookSaveDirectory) ? BookSaveDirectory : Path.GetDirectoryName(BookSaveDirectory);
+		saveFileDialog.InitialDirectory = FileManager.FolderPickerInitialPath.GetExistingDirectoryOrNull(BookSaveDirectory)
+			?? FileManager.FolderPickerInitialPath.GetExistingDirectoryOrNull(Path.GetDirectoryName(BookSaveDirectory));
 		saveFileDialog.FileName = PictureFileName;
 
 		if (saveFileDialog.ShowDialog() != DialogResult.OK)

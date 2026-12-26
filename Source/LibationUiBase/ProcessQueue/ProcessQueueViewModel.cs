@@ -198,7 +198,9 @@ public class ProcessQueueViewModel : ReactiveObject
 			or ProcessBookResult.FailedRetry
 			or ProcessBookResult.ValidationFail
 			or ProcessBookResult.WidevineRecommended
-			or ProcessBookResult.DiskFull);
+			or ProcessBookResult.DiskFull
+			or ProcessBookResult.UploadFailed
+			or ProcessBookResult.UploadNoFilesFound);
 		var completeCount = completed.Count(p => p.Result is ProcessBookResult.Success);
 
 		ErrorCount = errCount;
@@ -252,6 +254,86 @@ public class ProcessQueueViewModel : ReactiveObject
 			return true;
 		}
 		return false;
+	}
+
+	/// <summary>
+	/// Queues the selected books that are already liberated on disk for upload to Audiobookshelf.
+	/// Uploads reuse <see cref="UploadToAudiobookshelf"/> from the copies on disk, so nothing is downloaded
+	/// again and local files are never deleted.
+	/// </summary>
+	public async Task<bool> QueueUploadToAudiobookshelfAsync(IList<LibraryBook> libraryBooks, Configuration? config = null)
+	{
+		config ??= Configuration.Instance;
+		if (!await IsBooksDirectoryValidAsync(config))
+			return false;
+
+		var configErrors = UploadToAudiobookshelf.GetConfigurationErrors(config);
+		if (configErrors.Count > 0)
+		{
+			Serilog.Log.Logger.Warning("Audiobookshelf upload not queued: configuration is incomplete. {Errors}", string.Join(" ", configErrors));
+			await MessageBoxBase.Show(
+				"Audiobookshelf is not fully configured:\n\n"
+				+ string.Join("\n", configErrors.Select(error => "• " + error))
+				+ "\n\nSet these under Settings -> Audiobookshelf in the main Libation window, then try again.",
+				"Audiobookshelf not configured",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Information);
+			return false;
+		}
+
+		var candidates = UploadToAudiobookshelf.GetUploadCandidates(libraryBooks);
+		if (candidates.Length == 0)
+		{
+			Serilog.Log.Logger.Information("Audiobookshelf upload not queued: none of the {requested} requested titles are downloaded", libraryBooks.Count);
+			await MessageBoxBase.Show(
+				"None of the selected books are marked as downloaded.\n\nOnly books already downloaded to the Books folder can be uploaded to Audiobookshelf. Books whose download errored are skipped too.",
+				"Nothing to upload",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Information);
+			return false;
+		}
+
+		if (candidates.Length < libraryBooks.DistinctBy(lb => lb.Book.AudibleProductId, StringComparer.OrdinalIgnoreCase).Count())
+			Serilog.Log.Logger.Information(
+				"Audiobookshelf upload: skipping titles that are not downloaded. Eligible: {eligible}. Requested: {requested}",
+				candidates.Length,
+				libraryBooks.Count);
+
+		var queued = 0;
+		RunOnQueueUiThread(() => queued = addUploadToAudiobookshelfCore(candidates, config));
+		if (queued == 0)
+		{
+			Serilog.Log.Logger.Information("Audiobookshelf upload not queued: all {count} eligible titles are already in the queue", candidates.Length);
+			await MessageBoxBase.Show(
+				"The downloaded books you selected are already in the queue.\n\nWait for them to finish, or cancel the current queue, then try the upload again.",
+				"Nothing to upload",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Information);
+			return false;
+		}
+
+		Serilog.Log.Logger.Information("Begin upload of {count} books to Audiobookshelf", queued);
+		return true;
+	}
+
+	private int addUploadToAudiobookshelfCore(IList<LibraryBook> entries, Configuration config)
+	{
+		var procs = new List<ProcessBookViewModel>();
+		foreach (var entry in entries)
+		{
+			// Still queued or working - including a book waiting on a non-upload step such as MP3
+			// conversion - is left alone. Finished rows (successful, failed or cancelled) are removed
+			// so the book can be queued for something else without being blocked by its old row.
+			if (IsBookInQueue(entry))
+				continue;
+
+			procs.Add(new ProcessBookViewModel(entry, config, _badBookSession).AddUploadToAudiobookshelf());
+		}
+
+		if (procs.Count > 0)
+			AddToQueue(procs);
+
+		return procs.Count;
 	}
 
 	/// <summary>
@@ -392,7 +474,17 @@ public class ProcessQueueViewModel : ReactiveObject
 				MessageBoxIcon.Error);
 			return false;
 		}
-		else if (AudibleFileStorage.BooksDirectory is not FileManager.LongPath booksDirectory)
+		else if (!Configuration.IsPathPersistentUnderFlatpak(config.Books?.Path))
+		{
+			Serilog.Log.Logger.Error("Books directory is outside the folders the Flatpak sandbox keeps: {booksDir}", config.Books?.Path);
+			await MessageBoxBase.Show(
+				$"Libation is running as a Flatpak, and the \"Books location\" folder is not in a folder Flatpak keeps:\n{config.Books}\n\nFiles saved there are deleted when Libation closes. Change the Books location in the settings menu to a folder inside ~/Music, ~/Documents, ~/Libation or a folder you shared with the Flatpak.",
+				"Books Directory Not Persistent",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Error);
+			return false;
+		}
+		else if (await Task.Run(() => AudibleFileStorage.BooksDirectory) is not FileManager.LongPath booksDirectory)
 		{
 			Serilog.Log.Logger.Error("Failed to create books directory: {booksDir}", config.Books?.Path);
 			await MessageBoxBase.Show(
@@ -405,7 +497,7 @@ public class ProcessQueueViewModel : ReactiveObject
 		// A removable or failing drive can still answer that it is a directory while every read of it fails, so
 		// existing is not the same as usable. Without this the download would begin against an unreadable folder
 		// and fail book by book, and Libation would report the library as having nothing downloaded.
-		else if (!FileManager.FileUtility.CanEnumerate(booksDirectory))
+		else if (!await Task.Run(() => FileManager.FileUtility.CanEnumerate(booksDirectory)))
 		{
 			Serilog.Log.Logger.Error("Books directory exists but cannot be read: {booksDir}", (string)booksDirectory);
 			await MessageBoxBase.Show(
@@ -441,7 +533,7 @@ public class ProcessQueueViewModel : ReactiveObject
 
 	private bool IsBookInQueue(LibraryBook libraryBook)
 		=> Queue.FirstOrDefault(b => b?.LibraryBook?.Book?.AudibleProductId == libraryBook.Book.AudibleProductId) is not ProcessBookViewModel entry ? false
-		: entry.Status is ProcessBookStatus.Cancelled or ProcessBookStatus.Failed ? !Queue.RemoveCompleted(entry)
+		: entry.Status is ProcessBookStatus.Cancelled or ProcessBookStatus.Failed or ProcessBookStatus.Completed ? !Queue.RemoveCompleted(entry)
 		: true;
 
 	private bool RemoveCompleted(LibraryBook libraryBook)
@@ -805,7 +897,7 @@ public class ProcessQueueViewModel : ReactiveObject
 						lock (resultLock) { show = !shownDiskFullMessage; shownDiskFullMessage = true; }
 						if (show)
 							await MessageBoxBase.Show(
-								DiskFullUserMessage.BuildQueueStoppedBody(),
+								DiskFullUserMessage.BuildQueueStoppedBody(DiskSpaceHelper.GetBackupDriveSpaces(book.Configuration, bookCount: 1)),
 								DiskFullUserMessage.DialogCaption,
 								MessageBoxButtons.OK,
 								MessageBoxIcon.Warning);

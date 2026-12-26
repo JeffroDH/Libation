@@ -22,6 +22,7 @@ public class BulkSetDownloadStatus
 	private readonly bool _setNotDownloaded;
 	private readonly Func<string, bool> _audioExists;
 	private readonly Func<string, bool> _pdfExists;
+	private readonly Func<string, bool> _isUnreachable;
 
 	public BulkSetDownloadStatus(List<LibraryBook> libraryBooks, bool setDownloaded, bool setNotDownloaded)
 		: this(
@@ -29,17 +30,19 @@ public class BulkSetDownloadStatus
 			setDownloaded,
 			setNotDownloaded,
 			productId => AudibleFileStorage.Audio.GetPath(productId) is not null,
-			productId => AudibleFileStorage.Supplement.GetPath(productId) is not null)
+			productId => AudibleFileStorage.Supplement.GetPath(productId) is not null,
+			productId => AudibleFileStorage.BooksDirectory is null || FilePathCache.IsUnreachable(productId))
 	{ }
 
 	/// <summary>Takes the file lookups as arguments, so tests need no Books directory.</summary>
-	internal BulkSetDownloadStatus(List<LibraryBook> libraryBooks, bool setDownloaded, bool setNotDownloaded, Func<string, bool> audioExists, Func<string, bool> pdfExists)
+	internal BulkSetDownloadStatus(List<LibraryBook> libraryBooks, bool setDownloaded, bool setNotDownloaded, Func<string, bool> audioExists, Func<string, bool> pdfExists, Func<string, bool> isUnreachable)
 	{
 		_libraryBooks = libraryBooks;
 		_setDownloaded = setDownloaded;
 		_setNotDownloaded = setNotDownloaded;
 		_audioExists = audioExists;
 		_pdfExists = pdfExists;
+		_isUnreachable = isUnreachable;
 	}
 
 	public int Discover()
@@ -85,7 +88,15 @@ public class BulkSetDownloadStatus
 
 		if (_setNotDownloaded)
 		{
-			var books2change = bookExistsList
+			// A file in a folder that isn't responding is not found either, but it isn't missing
+			var foundOrMissing = bookExistsList
+				.Where(a => (a.FileExists && a.PdfExists) || !_isUnreachable(a.LibraryBook.Book.AudibleProductId))
+				.ToList();
+
+			if (foundOrMissing.Count < bookExistsList.Count)
+				Serilog.Log.Logger.Warning("Left the status of {count} books alone, because their folder is not responding", bookExistsList.Count - foundOrMissing.Count);
+
+			var books2change = foundOrMissing
 				.Where(a => !a.FileExists && a.LibraryBook.Book.UserDefinedItem.BookStatus != LiberatedStatus.NotLiberated)
 				.Select(a => a.LibraryBook)
 				.ToList();
@@ -100,7 +111,7 @@ public class BulkSetDownloadStatus
 			// Only a PDF marked downloaded is set back. Error records that Audible has no PDF to give, which a
 			// missing file does nothing to contradict, and setting it pending would have the next liberate ask
 			// Audible for it again (issue #1973).
-			var pdfs2change = bookExistsList
+			var pdfs2change = foundOrMissing
 				.Where(a => !a.PdfExists && a.LibraryBook.Book.UserDefinedItem.PdfStatus == LiberatedStatus.Liberated)
 				.Select(a => a.LibraryBook)
 				.ToList();

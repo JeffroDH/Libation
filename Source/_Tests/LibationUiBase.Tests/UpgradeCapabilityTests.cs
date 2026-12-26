@@ -43,6 +43,20 @@ public class UpgradeCapabilityTests
 	}
 
 	[TestMethod]
+	public void Flatpak_withdraws_the_in_app_upgrade_and_says_flatpak_updates_it()
+	{
+		var capability = UpgraderBase.ResolveUpgradeCapability(platformCanUpgrade: true, applicationControlEnforcing: false, isFlatpak: true);
+
+		Assert.IsFalse(capability.CapUpgrade);
+		Assert.IsNotNull(capability.Reason);
+		StringAssert.Contains(capability.Reason, "flatpak update");
+		Assert.IsNotNull(capability.Summary);
+		Assert.IsFalse(capability.Summary.Contains('\n'));
+		Assert.IsTrue(capability.Summary.Length <= 75, $"Summary is {capability.Summary.Length} characters and will wrap: {capability.Summary}");
+		Assert.IsFalse(UpgraderBase.MayInstallUpgrade(userAccepted: true, capUpgrade: capability.CapUpgrade));
+	}
+
+	[TestMethod]
 	public void A_platform_that_cannot_upgrade_is_unchanged_and_gets_no_windows_explanation()
 	{
 		var capability = UpgraderBase.ResolveUpgradeCapability(platformCanUpgrade: false, applicationControlEnforcing: false);

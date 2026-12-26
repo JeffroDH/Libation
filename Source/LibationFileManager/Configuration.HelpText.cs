@@ -71,6 +71,16 @@ public partial class Configuration
 			Enabling this option will remove that text from the
 			Title and Album metadata tags.
 			""" },
+		{nameof(UseBookDescriptionAsComment), """
+			Audible embeds a Comment tag in some downloads which is
+			often a truncated version of the book's description.
+			Enabling this option replaces that tag with the full
+			description stored in Libation.
+
+			This requires "Allow Libation to fix up audiobook
+			metadata" to be enabled, and only affects files
+			downloaded after the setting is changed.
+			""" },
 		{nameof(StripAudibleBrandAudio), """
 			All audiobooks begin and end with a few seconds of
 			Audible branding audio. In English it's "This is
@@ -82,11 +92,19 @@ public partial class Configuration
 			re-encoding.
 			""" },
 		{nameof(MinimumFileDuration), """
-			The minimum duration (in minutes) for an chapter to
+			The minimum duration (in seconds) for a chapter to
 			be split into its own file. Chapters shorter than
 			this duration will be merged with the following
 			chapter. Merged chapter titles will be joined with
 			a space between them.
+			""" },
+		{nameof(MaximumFileDuration), """
+			The maximum duration (in seconds) for a chapter to
+			be split into its own file. Chapters longer than
+			this duration will be split into equal parts that are
+			no longer than this. Their titles are suffixed with
+			"(Part N of M)".
+			Set to 0 to disable.
 			""" },
 		{nameof(SpatialAudioCodec), """
 			The Dolby Digital Plus (E-AC-3) codec is more widely
@@ -200,9 +218,19 @@ public partial class Configuration
 			book's liberated status.
 			""" },
 		{nameof(CheckForPreRelease), """
-			When enabled, Libation checks for pre-release
-			versions including alphas, betas, and
-			release candidates.
+			When enabled, Libation offers pre-release builds that
+			are not yet fully tested (alphas, betas, and release
+			candidates). You can still choose whether to install
+			them. Leave this off to receive stable releases only.
+			""" },
+		{nameof(ShowRemoveToTrashNotice), """
+			Removing books from your library moves them to the
+			Trash Bin instead of permanently deleting them. With
+			this enabled, Libation shows a notice explaining where
+			the books went and how to restore them.
+
+			Turn it off to stop showing that notice. Books are still
+			moved to the Trash Bin.
 			""" },
 		{nameof(DeviceRegistrationKind), """
 			Which virtual device Libation registers with Amazon

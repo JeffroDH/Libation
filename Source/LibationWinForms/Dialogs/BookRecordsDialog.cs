@@ -2,6 +2,8 @@
 using AudibleApi.Common;
 using DataLayer;
 using FileLiberator;
+using LibationFileManager;
+using LibationUiBase;
 using LibationWinForms;
 using System;
 using System.Collections.Generic;
@@ -192,30 +194,42 @@ public partial class BookRecordsDialog : Form
 
 		try
 		{
+			var config = Configuration.Instance;
+			var defaultFormat = BookRecordsExportDefaults.GetDefaultFormat(config);
+			var defaultDirectory = await Task.Run(() => BookRecordsExportDefaults.GetDefaultDirectory(libraryBook, config));
+
 			var saveFileDialog =
-				Invoke(() => new SaveFileDialog
+				Invoke(() =>
 				{
-					Title = "Where to export records",
-					AddExtension = true,
-					FileName = $"{libraryBook.Book.TitleWithSubtitle} - Records",
-					DefaultExt = "xlsx",
-					Filter = "Excel Workbook (*.xlsx)|*.xlsx|CSV files (*.csv)|*.csv|JSON files (*.json)|*.json" // + "|All files (*.*)|*.*"
+					var dialog = new SaveFileDialog
+					{
+						Title = "Where to export records",
+						AddExtension = true,
+						FileName = BookRecordsExportDefaults.GetSuggestedFileName(libraryBook, defaultFormat, config),
+						DefaultExt = BookRecordsExportDefaults.GetExtension(defaultFormat),
+						Filter = "Excel Workbook (*.xlsx)|*.xlsx|CSV files (*.csv)|*.csv|JSON files (*.json)|*.json", // + "|All files (*.*)|*.*"
+						FilterIndex = BookRecordsExportDefaults.GetFilterIndex(defaultFormat)
+					};
+					if (defaultDirectory is not null)
+						dialog.InitialDirectory = defaultDirectory;
+					return dialog;
 				});
 
 			if (Invoke(saveFileDialog.ShowDialog) != DialogResult.OK)
 				return;
 
-			// FilterIndex is 1-based, NOT 0-based
-			switch (saveFileDialog.FilterIndex)
+			// A typed extension wins over the selected filter. FilterIndex is 1-based, NOT 0-based
+			var selectedFormat = BookRecordsExportDefaults.Formats[saveFileDialog.FilterIndex - 1];
+			switch (BookRecordsExportDefaults.GetFormat(saveFileDialog.FileName) ?? selectedFormat)
 			{
-				case 1: // xlsx
+				case Configuration.ClipBookmarkFormat.Xlsx:
 				default:
 					await Task.Run(() => RecordExporter.ToXlsx(saveFileDialog.FileName, records));
 					break;
-				case 2: // csv
+				case Configuration.ClipBookmarkFormat.CSV:
 					await Task.Run(() => RecordExporter.ToCsv(saveFileDialog.FileName, records));
 					break;
-				case 3: // json
+				case Configuration.ClipBookmarkFormat.Json:
 					await Task.Run(() => RecordExporter.ToJson(saveFileDialog.FileName, libraryBook, records));
 					break;
 			}

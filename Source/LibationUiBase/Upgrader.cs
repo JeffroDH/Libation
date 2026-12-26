@@ -208,6 +208,16 @@ public abstract class UpgraderBase
 	internal const string ApplicationControlUpgradeSummary =
 		"Libation cannot install this update while Smart App Control is On.";
 
+	internal const string FlatpakUpgradeMessage =
+		"""
+		A new version is available, but Libation cannot install it itself: Flatpak manages updates for this install.
+
+		Run `flatpak update` (or use your software centre) to install the new version. The link below opens the GitHub release page for these release notes.
+		""";
+
+	internal const string FlatpakUpgradeSummary =
+		"Flatpak installs: run flatpak update to get this release.";
+
 	public event EventHandler? DownloadBegin;
 	public event EventHandler<DownloadProgress>? DownloadProgress;
 	public event EventHandler<bool>? DownloadCompleted;
@@ -225,11 +235,15 @@ public abstract class UpgraderBase
 	/// Application Control blocks unsigned files it does not recognise, so upgrading in place under
 	/// enforcement is what turns a working install into one that cannot start.
 	/// Kept separate from the upgrade flow so the enforcing case is testable away from Windows.
+	/// A Flatpak install is the same kind of notice: Flatpak owns the install and its updates, so Libation
+	/// says how to update instead of offering a package from the release page.
 	/// </summary>
-	internal static UpgradeCapability ResolveUpgradeCapability(bool platformCanUpgrade, bool applicationControlEnforcing)
+	internal static UpgradeCapability ResolveUpgradeCapability(bool platformCanUpgrade, bool applicationControlEnforcing, bool isFlatpak = false)
 		=> applicationControlEnforcing
 			? new(false, ApplicationControlUpgradeMessage, ApplicationControlUpgradeSummary)
-			: new(platformCanUpgrade, null, null);
+			: isFlatpak
+				? new(false, FlatpakUpgradeMessage, FlatpakUpgradeSummary)
+				: new(platformCanUpgrade, null, null);
 
 	/// <summary>
 	/// Whether the flow may go on to download and install. The dialog's answer is not enough on its
@@ -286,7 +300,7 @@ public abstract class UpgraderBase
 			if (applicationControlBlocksUpgrade)
 				Serilog.Log.Logger.Information("Windows Application Control is enforcing. Offering the download instead of an in-app upgrade.");
 
-			var capability = ResolveUpgradeCapability(interop.CanUpgrade, applicationControlBlocksUpgrade);
+			var capability = ResolveUpgradeCapability(interop.CanUpgrade, applicationControlBlocksUpgrade, Configuration.IsRunningUnderFlatpak);
 
 			var upgradeEventArgs = new UpgradeEventArgs
 			{

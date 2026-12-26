@@ -3,7 +3,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 
-namespace WindowsConfigApp;
+namespace LibationUiBase;
 
 public class IcoEncoder
 {

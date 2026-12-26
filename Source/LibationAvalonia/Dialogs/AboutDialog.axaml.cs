@@ -73,7 +73,7 @@ public class AboutVM : ViewModelBase
 {
 	public string Version { get; }
 	public bool CanCheckForUpgrade { get => field; set => this.RaiseAndSetIfChanged(ref field, value); } = true;
-	public bool IncludePreRelease { get => field; set => this.RaiseAndSetIfChanged(ref field, value); } = Configuration.Instance.CheckForPreRelease;
+	public bool IncludePreRelease { get => field; set => this.RaiseAndSetIfChanged(ref field, value); } = false;
 	public string UpgradeButtonText { get => field; set => this.RaiseAndSetIfChanged(ref field, value); } = "Check for Upgrade";
 
 	public IEnumerable<LibationContributor> PrimaryContributors => LibationContributor.PrimaryContributors;

@@ -12,7 +12,6 @@ public interface IValidator
 	public static IValidator[] GetAllValidators() => [
 		new LibraryValidator(),
 		new BookValidator(),
-		new CategoryValidator(),
 		new SeriesValidator(),
 	];
 }
@@ -53,21 +52,6 @@ public class BookValidator : IValidator
 		// this can happen with podcast episodes
 		foreach (var i in items.Where(i => string.IsNullOrWhiteSpace(i.Title)))
 			i.Title = "[blank title]";
-
-		return exceptions;
-	}
-}
-public class CategoryValidator : IValidator
-{
-	public IEnumerable<Exception> Validate(IEnumerable<Item> items)
-	{
-		var exceptions = new List<Exception>();
-
-		var distinct = items.GetCategoriesDistinct();
-		if (distinct.Any(s => s.CategoryId is null))
-			exceptions.Add(new ArgumentException($"Collection contains {nameof(Item.Categories)} with null {nameof(Ladder.CategoryId)}", nameof(items)));
-		if (distinct.Any(s => s.CategoryName is null))
-			exceptions.Add(new ArgumentException($"Collection contains {nameof(Item.Categories)} with null {nameof(Ladder.CategoryName)}", nameof(items)));
 
 		return exceptions;
 	}

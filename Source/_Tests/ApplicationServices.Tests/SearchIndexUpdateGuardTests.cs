@@ -64,6 +64,39 @@ public class SearchIndexUpdateGuardTests
 		return [new LibraryBook(book, new DateTime(2026, 8, 15), "account")];
 	}
 
+	/// <summary>
+	/// Lucene opens a writer on an index whose data files are damaged and only fails when it commits, without giving
+	/// up the write lock. Nothing in the process could write to the index after that.
+	/// </summary>
+	[TestMethod]
+	[DataRow(true)]
+	[DataRow(false)]
+	public void an_edit_repairs_an_index_with_a_damaged_data_file(bool missing)
+	{
+		var contributor = new Contributor("Author");
+		var book = new Book(new AudibleProductId("B0TEST0001"), "Hound of the Baskervilles", null, null, 1, ContentType.Product, [contributor], [contributor], "us");
+		List<LibraryBook> books = [new LibraryBook(book, new DateTime(2026, 8, 15), "account")];
+		using (var context = DbContexts.GetContext())
+		{
+			context.LibraryBooks.AddRange(books);
+			context.SaveChanges();
+		}
+		SearchEngineCommands.FullReIndex();
+		foreach (var file in Directory.GetFiles(Path.Combine(tempLibationFiles, "SearchEngine"), "*.cfs"))
+		{
+			if (missing)
+				File.Delete(file);
+			else
+				File.WriteAllBytes(file, []);
+		}
+
+		SearchEngineCommands.OnBookUserDefinedItemCommitted(books);
+
+		reportedFailures.Should().HaveCount(0);
+		SearchEngineCommands.Search("Baskervilles").Docs.Should().HaveCount(1);
+		Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+	}
+
 	[TestMethod]
 	public void a_library_size_change_survives_an_unusable_search_index()
 	{

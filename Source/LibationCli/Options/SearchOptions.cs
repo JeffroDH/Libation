@@ -1,5 +1,6 @@
 ﻿using ApplicationServices;
 using CommandLine;
+using LibationSearchEngine;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,7 +29,7 @@ internal class SearchOptions : OptionsBase
 		if (NumResultsPerPage == 0)
 		{
 
-			Console.WriteLine(string.Join(Environment.NewLine, results.Select(r => getDocDisplay(r.Doc))));
+			Console.WriteLine(string.Join(Environment.NewLine, results.Select(r => getDocDisplay(r))));
 			return Task.CompletedTask;
 		}
 
@@ -41,7 +42,7 @@ internal class SearchOptions : OptionsBase
 		{
 			var sb = new StringBuilder();
 			for (int j = i; j < int.Min(results.Count, i + NumResultsPerPage); j++)
-				sb.AppendLine(getDocDisplay(results[j].Doc));
+				sb.AppendLine(getDocDisplay(results[j]));
 
 			Console.Write(sb.ToString());
 
@@ -57,12 +58,6 @@ internal class SearchOptions : OptionsBase
 		return Task.CompletedTask;
 	}
 
-	private string getDocDisplay(Lucene.Net.Documents.Document doc)
-	{
-		var id = doc.GetField("_ID_");
-		if (Bare)
-			return id.StringValue;
-		var title = doc.GetField("title");
-		return $"[{id.StringValue}] - {title.StringValue}";
-	}
+	private string getDocDisplay(ScoreDocExplicit hit)
+		=> Bare ? hit.ProductId : $"[{hit.ProductId}] - {hit.Title}";
 }

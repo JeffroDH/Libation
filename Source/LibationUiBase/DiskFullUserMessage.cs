@@ -11,14 +11,20 @@ public static class DiskFullUserMessage
 {
 	public const string DialogCaption = "Not enough disk space";
 
-	public static string BuildQueueStoppedBody()
-		=> """
-			Libation stopped the backup queue because the disk ran out of free space.
-
-			Download and decrypt use temporary files under your "In progress" folder, then write finished audiobooks to your Books location. Those folders can be on different drives, and each needs enough free space for its role.
-
-			Free disk space (or move Books / In progress to a larger drive in Settings), delete partial files under your In progress folder if needed, then retry your backups in smaller batches.
-			""";
+	public static string BuildQueueStoppedBody(IReadOnlyList<DiskSpaceHelper.BackupDriveSpace> drives)
+	{
+		var sb = new StringBuilder();
+		sb.AppendLine("Libation stopped the backup queue because a drive it uses ran out of free space.");
+		sb.AppendLine();
+		sb.AppendLine("Books is where finished audiobooks are stored. In progress holds temporary files while a title downloads and decrypts. They can be on different drives, and each needs enough free space.");
+		sb.AppendLine();
+		sb.AppendLine("Free space now (Libation may have removed some temporary files since the backup stopped, and a drive with a quota can run out while it still shows free space):");
+		// The estimate is one average title, so it could make the drive that just filled up look big enough.
+		AppendDriveLines(sb, drives, showEstimate: false);
+		sb.AppendLine();
+		sb.Append("Free space on the full drive, or move that folder to a larger drive in Settings, then retry your backups in smaller batches. You can also delete partial files under your In progress folder.");
+		return sb.ToString();
+	}
 
 	public static string BuildPreflightBlockedBody(IReadOnlyList<DiskSpaceHelper.BackupDriveSpace> drives, int bookCount)
 	{
@@ -46,14 +52,14 @@ public static class DiskFullUserMessage
 		return sb.ToString();
 	}
 
-	private static void AppendDriveLines(StringBuilder sb, IReadOnlyList<DiskSpaceHelper.BackupDriveSpace> drives)
+	private static void AppendDriveLines(StringBuilder sb, IReadOnlyList<DiskSpaceHelper.BackupDriveSpace> drives, bool showEstimate = true)
 	{
 		foreach (var drive in drives)
 		{
 			var free = drive.AvailableBytes is null ? "unknown" : FormatBytes(drive.AvailableBytes.Value);
-			var needed = FormatBytes(drive.RequiredBytes);
+			var needed = showEstimate ? $"  Estimated needed: {FormatBytes(drive.RequiredBytes)}" : "";
 			var role = DescribeDriveUsage(drive.Usage);
-			sb.AppendLine($"{drive.DriveRoot}  ({role})  Free: {free}  Estimated needed: {needed}");
+			sb.AppendLine($"{drive.DriveRoot}  ({role})  Free: {free}{needed}");
 			foreach (var path in drive.Paths)
 				sb.AppendLine($"  {path}");
 		}

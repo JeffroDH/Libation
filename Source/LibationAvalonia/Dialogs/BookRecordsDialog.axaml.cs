@@ -7,6 +7,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using DataLayer;
 using FileLiberator;
+using LibationFileManager;
+using LibationUiBase;
 using LibationUiBase.Forms;
 using ReactiveUI;
 using System;
@@ -146,50 +148,72 @@ public partial class BookRecordsDialog : DialogWindow
 
 		try
 		{
+			var config = Configuration.Instance;
+			var defaultFormat = BookRecordsExportDefaults.GetDefaultFormat(config);
+			var defaultDirectory = await Task.Run(() => BookRecordsExportDefaults.GetDefaultDirectory(libraryBook, config));
+			var startLocation = defaultDirectory is null ? null : await StorageProvider.TryGetFolderFromPathAsync(defaultDirectory);
+
+			var xlsxFileType = new FilePickerFileType("Excel Workbook (*.xlsx)")
+			{
+				Patterns = new[] { "*.xlsx" },
+				AppleUniformTypeIdentifiers = new[] { "org.openxmlformats.spreadsheetml.sheet" }
+			};
+			var csvFileType = new FilePickerFileType("CSV files (*.csv)")
+			{
+				Patterns = new[] { "*.csv" },
+				AppleUniformTypeIdentifiers = new[] { "public.comma-separated-values-text" }
+			};
+			var jsonFileType = new FilePickerFileType("JSON files (*.json)")
+			{
+				Patterns = new[] { "*.json" },
+				AppleUniformTypeIdentifiers = new[] { "public.json" }
+			};
+			var allFilesFileType = new FilePickerFileType("All files (*.*)") { Patterns = new[] { "*.*" } };
+
+			var defaultFileType = defaultFormat switch
+			{
+				Configuration.ClipBookmarkFormat.Xlsx => xlsxFileType,
+				Configuration.ClipBookmarkFormat.CSV => csvFileType,
+				Configuration.ClipBookmarkFormat.Json => jsonFileType,
+				_ => xlsxFileType
+			};
+
+			var suggestedFileName = BookRecordsExportDefaults.GetSuggestedFileName(libraryBook, defaultFormat, config);
 			var saveFileDialog =
 			await Dispatcher.UIThread.InvokeAsync(() => new FilePickerSaveOptions
 			{
 				Title = "Where to export book records",
-				SuggestedFileName = $"{libraryBook.Book.TitleWithSubtitle} - Records",
-				DefaultExtension = "xlsx",
+				SuggestedFileName = suggestedFileName,
+				SuggestedStartLocation = startLocation,
+				DefaultExtension = BookRecordsExportDefaults.GetExtension(defaultFormat),
+				SuggestedFileType = defaultFileType,
 				ShowOverwritePrompt = true,
-				FileTypeChoices = new FilePickerFileType[]
-				{
-					new("Excel Workbook (*.xlsx)")
-					{
-						Patterns = new[] { "*.xlsx" },
-						AppleUniformTypeIdentifiers = new[] { "org.openxmlformats.spreadsheetml.sheet" }
-					},
-					new("CSV files (*.csv)")
-					{
-						Patterns = new[] { "*.csv" },
-						AppleUniformTypeIdentifiers = new[] { "public.comma-separated-values-text" }
-					},
-					new("JSON files (*.json)")
-					{
-						Patterns = new[] { "*.json" },
-						AppleUniformTypeIdentifiers  = new[] { "public.json" }
-					},
-					new("All files (*.*)") { Patterns = new[] { "*" } },
-				}
+				FileTypeChoices = new[] { xlsxFileType, csvFileType, jsonFileType, allFilesFileType }
 			});
 
-			var selectedFile = (await StorageProvider.SaveFilePickerAsync(saveFileDialog))?.TryGetLocalPath();
+			var result = await StorageProvider.SaveFilePickerWithResultAsync(saveFileDialog);
+			if (result.File?.TryGetLocalPath() is not string selectedPath) return;
 
-			if (selectedFile is null) return;
+			var pickedFormat = result.SelectedFileType?.Patterns?.FirstOrDefault() is string pattern
+				? BookRecordsExportDefaults.GetFormat(pattern) ?? defaultFormat
+				: defaultFormat;
+			var (selectedFile, format) = BookRecordsExportDefaults.ResolveTarget(selectedPath, suggestedFileName, pickedFormat, canRename: !Configuration.IsFlatpakPortalPath(selectedPath));
 
-			var ext = System.IO.Path.GetExtension(selectedFile).ToLowerInvariant();
+			// The dialog did not ask about this name.
+			if (selectedFile != selectedPath && System.IO.File.Exists(selectedFile)
+				&& await MessageBox.Show(this, $"This file already exists. Replace it?\r\n{selectedFile}", "Replace file", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+				return;
 
-			switch (ext)
+			switch (format)
 			{
-				case ".xlsx":
+				case Configuration.ClipBookmarkFormat.Xlsx:
 				default:
 					await Task.Run(() => RecordExporter.ToXlsx(selectedFile, records));
 					break;
-				case ".csv":
+				case Configuration.ClipBookmarkFormat.CSV:
 					await Task.Run(() => RecordExporter.ToCsv(selectedFile, records));
 					break;
-				case ".json":
+				case Configuration.ClipBookmarkFormat.Json:
 					await Task.Run(() => RecordExporter.ToJson(selectedFile, libraryBook, records));
 					break;
 			}

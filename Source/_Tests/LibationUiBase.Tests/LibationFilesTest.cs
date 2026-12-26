@@ -146,6 +146,40 @@ public class LibationFilesTest
 	}
 
 	[TestMethod]
+	public async Task NewInstall_DefaultBooksLocation()
+	{
+		var libationFiles = new LibationFiles(CreateAppSettings());
+		var setup = CreateNewUserSetup(libationFiles, () => { }, TimeSpan.FromMinutes(1));
+
+		Assert.IsTrue(await setup.RunSetupIfNeededAsync());
+		Assert.AreEqual(Path.Combine(Configuration.IsWindows ? libationFiles.Location.Path : Configuration.MyMusic, "Books"), ReadBooks(libationFiles));
+	}
+
+	// https://github.com/LibationOrg/Libation/issues/2322
+	[TestMethod]
+	public async Task NewInstall_MusicFolderDoesNotRespond()
+	{
+		var musicFolderResponds = new ManualResetEventSlim();
+		var libationFiles = new LibationFiles(CreateAppSettings());
+		var setup = CreateNewUserSetup(libationFiles, musicFolderResponds.Wait, TimeSpan.FromMilliseconds(100));
+
+		Assert.IsTrue(await setup.RunSetupIfNeededAsync());
+		Assert.AreEqual(Path.Combine(Configuration.IsWindows ? libationFiles.Location.Path : Configuration.UserProfile, "Books"), ReadBooks(libationFiles));
+		musicFolderResponds.Set();
+	}
+
+	private static LibationSetup CreateNewUserSetup(LibationFiles libationFiles, Action checkMusicFolder, TimeSpan timeout)
+		=> new(libationFiles)
+		{
+			SetupPrompt = () => new MockLibationSetup { IsNewUser = true },
+			CheckMusicFolder = checkMusicFolder,
+			MusicFolderTimeout = timeout
+		};
+
+	private static string? ReadBooks(LibationFiles libationFiles)
+		=> JObject.Parse(File.ReadAllText(libationFiles.SettingsFilePath)).Value<string>("Books");
+
+	[TestMethod]
 	[DataRow(null)]
 	[DataRow("")]
 	[DataRow("   ")]

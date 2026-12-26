@@ -29,7 +29,8 @@ public partial class ProductsDisplay : UserControl
 	public event LiberateClickedHandler? LiberateClicked;
 	public event EventHandler<SeriesEntry>? LiberateSeriesClicked;
 	public event EventHandler<LibraryBook[]>? ConvertToMp3Clicked;
-	public event EventHandler<LibraryBook>? TagsButtonClicked;
+	public event EventHandler<LibraryBook[]>? UploadToAudiobookshelfClicked;
+	public event EventHandler<LibraryBookEntry>? TagsButtonClicked;
 
 
 	public static readonly StyledProperty<bool> DisableContextMenuProperty =
@@ -356,11 +357,12 @@ public partial class ProductsDisplay : UserControl
 						if (this.GetParentWindow() is not Window window)
 							return;
 
+						var startFolder = await Task.Run(() => FileManager.FolderPickerInitialPath.GetExistingDirectoryOrNull(Configuration.Instance.Books?.Path));
 						var openFileDialogOptions = new FilePickerOpenOptions
 						{
 							Title = ctx.LocateFileDialogTitle,
 							AllowMultiple = false,
-							SuggestedStartLocation = await window.StorageProvider.TryGetFolderFromPathAsync(Configuration.Instance.Books?.PathWithoutPrefix!),
+							SuggestedStartLocation = startFolder is null ? null : await window.StorageProvider.TryGetFolderFromPathAsync(startFolder),
 							FileTypeFilter = new FilePickerFileType[]
 							{
 								new("All files (*.*)") { Patterns = new[] { "*" } },
@@ -387,7 +389,11 @@ public partial class ProductsDisplay : UserControl
 		args.ContextMenuItems.Add(new MenuItem
 		{
 			Header = ctx.RemoveText,
-			Command = ReactiveCommand.CreateFromTask(() => RunLibraryOperationAsync(ctx.RemoveAsync, "Could not remove books from the library."))
+			Command = ReactiveCommand.CreateFromTask(() => RunLibraryOperationAsync(async () =>
+			{
+				int removedCount = await ctx.RemoveAsync();
+				await Dialogs.RemoveToTrashDialog.ShowIfNeededAsync(this.GetParentWindow() as Window, removedCount);
+			}, "Could not remove books from the library."))
 		});
 
 		#endregion
@@ -432,6 +438,19 @@ public partial class ProductsDisplay : UserControl
 				Header = ctx.ConvertToMp3Text,
 				IsEnabled = ctx.ConvertToMp3Enabled,
 				Command = ReactiveCommand.Create(() => ConvertToMp3Clicked?.Invoke(this, ctx.LibraryBookEntries.Select(e => e.LibraryBook).ToArray()))
+			});
+		}
+
+		#endregion
+		#region Upload to Audiobookshelf
+
+		if (ctx.LibraryBookEntries.Length > 0)
+		{
+			args.ContextMenuItems.Add(new MenuItem
+			{
+				Header = ctx.UploadToAudiobookshelfText,
+				IsEnabled = ctx.UploadToAudiobookshelfEnabled,
+				Command = ReactiveCommand.Create(() => UploadToAudiobookshelfClicked?.Invoke(this, ctx.LibraryBookEntries.Select(e => e.LibraryBook).ToArray()))
 			});
 		}
 
@@ -684,6 +703,10 @@ public partial class ProductsDisplay : UserControl
 			return;
 		}
 
+		// Only used to suggest a file name, so the cover still opens when the Books folder is unavailable
+		var pictureFileName = await Task.Run(() => AudibleFileStorage.BooksDirectory is null ? null
+			: System.IO.Path.GetFileName(AudibleFileStorage.Audio.GetBooksDirectoryFilename(gEntry.LibraryBook, ".jpg")));
+
 		if (imageDisplayDialog is null || !imageDisplayDialog.IsVisible)
 		{
 			imageDisplayDialog = new ImageDisplayDialog();
@@ -706,8 +729,7 @@ public partial class ProductsDisplay : UserControl
 		var windowTitle = $"{gEntry.Title} - Cover";
 
 
-		imageDisplayDialog.BookSaveDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(gEntry.LibraryBook);
-		imageDisplayDialog.PictureFileName = System.IO.Path.GetFileName(AudibleFileStorage.Audio.GetBooksDirectoryFilename(gEntry.LibraryBook, ".jpg"));
+		imageDisplayDialog.PictureFileName = pictureFileName;
 		imageDisplayDialog.Title = windowTitle;
 		imageDisplayDialog.SetCoverBytes(initialImageBts);
 
@@ -751,7 +773,7 @@ public partial class ProductsDisplay : UserControl
 
 		if (button?.DataContext is LibraryBookEntry lbEntry)
 		{
-			TagsButtonClicked?.Invoke(this, lbEntry.LibraryBook);
+			TagsButtonClicked?.Invoke(this, lbEntry);
 		}
 	}
 

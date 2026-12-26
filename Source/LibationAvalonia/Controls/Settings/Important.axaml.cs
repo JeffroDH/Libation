@@ -50,6 +50,54 @@ public partial class Important : UserControl
 		await TokenStorageSettingsUi.ExportMasterKeyToFileAsync(owner, selectedFile);
 	}
 
+	private async void ExportConversionSettings_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+	{
+		var owner = this.GetParentWindow();
+		var options = new FilePickerSaveOptions
+		{
+			Title = ConversionSettingsUi.ExportCaption,
+			SuggestedFileName = ConversionSettingsTransfer.DefaultFileName,
+			DefaultExtension = "json",
+			ShowOverwritePrompt = true,
+			FileTypeChoices =
+			[
+				new("JSON (*.json)") { Patterns = ["*.json"] },
+				new("All files (*.*)") { Patterns = ["*"] }
+			]
+		};
+
+		var selectedFile = (await owner.StorageProvider.SaveFilePickerAsync(options))?.TryGetLocalPath();
+		if (selectedFile is null)
+			return;
+
+		await ConversionSettingsUi.ExportToFileAsync(owner, Configuration.Instance, selectedFile);
+	}
+
+	private async void ImportConversionSettings_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+	{
+		var owner = this.GetParentWindow();
+		var options = new FilePickerOpenOptions
+		{
+			Title = ConversionSettingsUi.ImportCaption,
+			AllowMultiple = false,
+			FileTypeFilter =
+			[
+				new("JSON (*.json)") { Patterns = ["*.json"] },
+				new("All files (*.*)") { Patterns = ["*"] }
+			]
+		};
+
+		var selectedFile = (await owner.StorageProvider.OpenFilePickerAsync(options)).FirstOrDefault()?.TryGetLocalPath();
+		if (selectedFile is null)
+			return;
+
+		if (!await ConversionSettingsUi.ConfirmImportAsync(owner))
+			return;
+
+		if (await ConversionSettingsUi.ImportFromFileAsync(owner, Configuration.Instance, selectedFile))
+			(owner as SettingsDialog)?.ReloadConversionSettings();
+	}
+
 	private void EditThemeColors_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
 	{
 		if (App.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime)

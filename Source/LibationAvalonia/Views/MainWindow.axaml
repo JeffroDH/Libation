@@ -52,6 +52,7 @@
 			<NativeMenuItem Header="Visible Books">
 				<NativeMenu>
 					<NativeMenuItem Command="{Binding LiberateVisible}" Header="{Binding LiberateVisibleToolStripText_2}" IsEnabled="{Binding AnyVisibleNotLiberated}" Gesture="{OnPlatform macOS='alt+⌘+V'}" />
+					<NativeMenuItem Command="{Binding UploadVisibleToAudiobookshelfAsync}" Header="Upload Visible Books to Audiobookshelf..." />
 					<NativeMenuItem Command="{Binding ReplaceTagsAsync}" Header="Replace Tags..." />
 					<NativeMenuItem Command="{Binding SetBookDownloadedAsync}" Header="Set book 'Downloaded' status manually..." />
 					<NativeMenuItem Command="{Binding SetPdfDownloadedAsync}" Header="Set PDF 'Downloaded' status manually..." />
@@ -140,6 +141,7 @@
 
 				<MenuItem Header="{Binding VisibleCountMenuItemText}" >
 					<MenuItem Command="{Binding LiberateVisible}" Header="{Binding LiberateVisibleToolStripText_2}" IsEnabled="{Binding AnyVisibleNotLiberated}" />
+					<MenuItem Command="{Binding UploadVisibleToAudiobookshelfAsync}" Header="_Upload Visible Books to Audiobookshelf..." />
 					<MenuItem Command="{Binding ReplaceTagsAsync}" Header="Replace _Tags..." />
 					<MenuItem Command="{Binding SetBookDownloadedAsync}" Header="Set book '_Downloaded' status manually..." />
 					<MenuItem Command="{Binding SetPdfDownloadedAsync}" Header="Set _PDF 'Downloaded' status manually..." />
@@ -250,7 +252,8 @@
 						LiberateClicked="ProductsDisplay_LiberateClicked"
 						TagsButtonClicked="ProductsDisplay_TagsButtonClicked"
 						LiberateSeriesClicked="ProductsDisplay_LiberateSeriesClicked"
-						ConvertToMp3Clicked="ProductsDisplay_ConvertToMp3Clicked" />
+						ConvertToMp3Clicked="ProductsDisplay_ConvertToMp3Clicked"
+						UploadToAudiobookshelfClicked="ProductsDisplay_UploadToAudiobookshelfClicked" />
 
 					<!-- A filter that matched nothing. A trashed book is filtered out of the library and out of
 					     the search index, so searching for one looks the same as searching for a book that was

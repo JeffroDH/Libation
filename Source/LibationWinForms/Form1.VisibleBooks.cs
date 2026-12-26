@@ -2,6 +2,7 @@
 using DataLayer;
 using Dinah.Core.Threading;
 using LibationWinForms.Dialogs;
+using LibationFileManager;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -92,6 +93,19 @@ public partial class Form1
 		}
 	}
 
+	private async void uploadVisibleAudiobookshelfToolStripMenuItem_Click(object sender, EventArgs e)
+	{
+		try
+		{
+			if (await processBookQueue1.ViewModel.QueueUploadToAudiobookshelfAsync(productsDisplay.GetVisible()))
+				SetQueueCollapseState(false);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "An error occurred while uploading visible books to Audiobookshelf");
+		}
+	}
+
 	private async void replaceTagsToolStripMenuItem_Click(object sender, EventArgs e)
 	{
 		var dialog = new TagsBatchDialog();
@@ -162,6 +176,13 @@ public partial class Form1
 		if (result != DialogResult.OK)
 			return;
 
+		// Without the folder every book would look missing
+		if (dialog.SetNotDownloaded && await Task.Run(() => AudibleFileStorage.BooksDirectory) is null)
+		{
+			MessageBox.Show(this, $"Libation can't open the Books location, so it can't tell which books are missing:\n{Configuration.Instance.Books}", "Books Location Unavailable", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			return;
+		}
+
 		var bulkSetStatus = new BulkSetDownloadStatus(productsDisplay.GetVisible(), dialog.SetDownloaded, dialog.SetNotDownloaded);
 		var count = await Task.Run(() => bulkSetStatus.Discover());
 
@@ -192,7 +213,10 @@ public partial class Form1
 			"Remove books from Libation?");
 
 		if (confirmationResult is DialogResult.Yes)
-			await visibleLibraryBooks.RemoveBooksAsync();
+		{
+			int removedCount = await visibleLibraryBooks.RemoveBooksAsync();
+			await Dialogs.RemoveToTrashDialog.ShowIfNeededAsync(this, removedCount);
+		}
 	}
 
 	private async void productsDisplay_VisibleCountChanged(object sender, int qty)

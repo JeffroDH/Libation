@@ -90,7 +90,7 @@ public partial class EditReplacementChars : Form
 		{
 			dataGridView1.Rows[e.RowIndex].ErrorText = $"Only 1 {charToReplaceCol.HeaderText} per entry";
 		}
-		else if (dataGridView1.Rows[e.RowIndex].Tag is Replacement repl && !repl.Mandatory &&
+		else if (dataGridView1.Rows[e.RowIndex].Tag is not Replacement { Mandatory: true } &&
 			   dataGridView1.Rows
 			   .Cast<DataGridViewRow>()
 			   .Where(r => r.Index != e.RowIndex)

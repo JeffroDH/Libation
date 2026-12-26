@@ -26,6 +26,11 @@
 			<TextBlock Text="{Binding ShowImportedStatsText}" />
 		</CheckBox>
 
+		<CheckBox IsChecked="{Binding ShowRemoveToTrashNotice, Mode=TwoWay}"
+				  ToolTip.Tip="{Binding ShowRemoveToTrashNoticeTip}">
+			<TextBlock Text="{Binding ShowRemoveToTrashNoticeText}" />
+		</CheckBox>
+
 		<CheckBox IsChecked="{Binding ImportEpisodes, Mode=TwoWay}">
 			<TextBlock Text="{Binding ImportEpisodesText}" />
 		</CheckBox>

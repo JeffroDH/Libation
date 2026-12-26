@@ -22,17 +22,22 @@ namespace DataLayer.Postgres.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("CategoryCategoryLadder", b =>
+            modelBuilder.Entity("DataLayer.CategoryLadderCategory", b =>
                 {
-                    b.Property<int>("_categoriesCategoryId")
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("_categoriesCategoryId");
+
+                    b.Property<int>("CategoryLadderId")
+                        .HasColumnType("integer")
+                        .HasColumnName("_categoryLaddersCategoryLadderId");
+
+                    b.Property<int>("Position")
                         .HasColumnType("integer");
 
-                    b.Property<int>("_categoryLaddersCategoryLadderId")
-                        .HasColumnType("integer");
+                    b.HasKey("CategoryId", "CategoryLadderId");
 
-                    b.HasKey("_categoriesCategoryId", "_categoryLaddersCategoryLadderId");
-
-                    b.HasIndex("_categoryLaddersCategoryLadderId");
+                    b.HasIndex("CategoryLadderId");
 
                     b.ToTable("CategoryCategoryLadder");
                 });
@@ -341,19 +346,23 @@ namespace DataLayer.Postgres.Migrations
                     b.ToTable("SeriesBook");
                 });
 
-            modelBuilder.Entity("CategoryCategoryLadder", b =>
+            modelBuilder.Entity("DataLayer.CategoryLadderCategory", b =>
                 {
-                    b.HasOne("DataLayer.Category", null)
-                        .WithMany()
-                        .HasForeignKey("_categoriesCategoryId")
+                    b.HasOne("DataLayer.Category", "Category")
+                        .WithMany("LaddersLink")
+                        .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("DataLayer.CategoryLadder", null)
-                        .WithMany()
-                        .HasForeignKey("_categoryLaddersCategoryLadderId")
+                    b.HasOne("DataLayer.CategoryLadder", "CategoryLadder")
+                        .WithMany("CategoriesLink")
+                        .HasForeignKey("CategoryLadderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("CategoryLadder");
                 });
 
             modelBuilder.Entity("DataLayer.Book", b =>

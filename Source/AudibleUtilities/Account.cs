@@ -206,8 +206,8 @@ public class Account : IUpdatable, ILogMasked
 		.ToList();
 
 	/// <summary>
-	/// Every marketplace a scan of this account should read: its own, then any extras. One account is scanned as
-	/// a unit, so that a title found under one marketplace is never counted absent because another was scanned.
+	/// Every marketplace a scan of this account should read: its own, then any extras. They are scanned
+	/// together, so that a title found under one marketplace is never counted absent because another was scanned.
 	/// </summary>
 	[JsonIgnore]
 	public IReadOnlyList<Locale> ScanLocales

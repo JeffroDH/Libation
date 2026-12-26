@@ -1,7 +1,9 @@
 ﻿using AaxDecrypter;
 using FileManager;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace LibationFileManager.Templates;
 
@@ -14,6 +16,8 @@ public interface ITemplateEditor
 	string TemplateName { get; }
 	string TemplateDescription { get; }
 	Templates EditingTemplate { get; }
+	IEnumerable<string> Warnings { get; }
+	bool HasWarnings { get; }
 	bool SetTemplateText(string? templateText);
 	string? GetFolderName();
 	string? GetFileName();
@@ -38,6 +42,23 @@ public class TemplateEditor<T> : ITemplateEditor where T : Templates, ITemplate,
 	}
 
 	private Templates _editingTemplate;
+
+	public IEnumerable<string> Warnings
+	{
+		get
+		{
+			var warnings = EditingTemplate.Warnings;
+			if (IsFilePath && !HasIdTag())
+				return warnings.Append(Templates.WarningNoIdTag);
+			return warnings;
+		}
+	}
+
+	public bool HasWarnings => Warnings.Any();
+
+	private bool HasIdTag()
+		=> (Folder?.TagsInUse.Any(t => t.TagName == TemplateTags.Id.TagName) ?? false)
+		|| (File?.TagsInUse.Any(t => t.TagName == TemplateTags.Id.TagName) ?? false);
 
 	public bool SetTemplateText(string? templateText)
 	{
@@ -94,7 +115,7 @@ public class TemplateEditor<T> : ITemplateEditor where T : Templates, ITemplate,
 		* subdirectories. Without rooting, we won't be allowed to create a
 		* relative path longer than MAX_PATH.
 		*/
-		var dir = Folder?.GetFilename(FolderBook, BaseDirectory, "");
+		var dir = Folder?.GetFilename(FolderBook, BaseDirectory, "", returnFirstExisting: true);
 		if (dir is null) return null;
 		return Path.GetRelativePath(BaseDirectory, dir);
 	}
@@ -123,6 +144,9 @@ public class TemplateEditor<T> : ITemplateEditor where T : Templates, ITemplate,
 	}
 
 	public static ITemplateEditor CreateFilenameEditor(LongPath baseDir, string templateText, LibraryBookDto? folderDto = null, LibraryBookDto? fileDto = null)
+		=> CreateFilenameEditor(baseDir, templateText, companionTemplate: null, folderDto, fileDto);
+
+	internal static ITemplateEditor CreateFilenameEditor(LongPath baseDir, string templateText, Templates? companionTemplate, LibraryBookDto? folderDto = null, LibraryBookDto? fileDto = null)
 	{
 		if (!Templates.TryGetTemplate<T>(templateText, out var template))
 			throw new ArgumentException($"Failed to parse {nameof(templateText)}");
@@ -133,9 +157,15 @@ public class TemplateEditor<T> : ITemplateEditor where T : Templates, ITemplate,
 			throw new InvalidOperationException($"This method is only for File and Folder templates. Use {nameof(CreateNameEditor)} for name templates");
 
 		if (templateEditor.IsFolder)
-			templateEditor.File = Templates.File;
+		{
+			templateEditor.Folder = template;
+			templateEditor.File = companionTemplate ?? Templates.File;
+		}
 		else
-			templateEditor.Folder = Templates.Folder;
+		{
+			templateEditor.Folder = companionTemplate ?? Templates.Folder;
+			templateEditor.File = template;
+		}
 
 		return templateEditor;
 	}

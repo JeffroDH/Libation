@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace ApplicationServices;
 
-/// <summary>One title Libation is waiting on before attempting it again, and why.</summary>
+/// <summary>One recorded download failure: the title, why it failed, and when Libation will attempt it again.</summary>
 public sealed record DeferredDownload(
 	string Account,
 	string AudibleProductId,

@@ -8,6 +8,7 @@ public class ImportSettingsVM
 	{
 		AutoScan = config.AutoScan;
 		ShowImportedStats = config.ShowImportedStats;
+		ShowRemoveToTrashNotice = config.ShowRemoveToTrashNotice;
 		ImportEpisodes = config.ImportEpisodes;
 		ImportPlusTitles = config.ImportPlusTitles;
 		DownloadEpisodes = config.DownloadEpisodes;
@@ -18,6 +19,7 @@ public class ImportSettingsVM
 	{
 		config.AutoScan = AutoScan;
 		config.ShowImportedStats = ShowImportedStats;
+		config.ShowRemoveToTrashNotice = ShowRemoveToTrashNotice;
 		config.ImportEpisodes = ImportEpisodes;
 		config.ImportPlusTitles = ImportPlusTitles;
 		config.DownloadEpisodes = DownloadEpisodes;
@@ -26,6 +28,8 @@ public class ImportSettingsVM
 
 	public string AutoScanText { get; } = Configuration.GetDescription(nameof(Configuration.AutoScan));
 	public string ShowImportedStatsText { get; } = Configuration.GetDescription(nameof(Configuration.ShowImportedStats));
+	public string ShowRemoveToTrashNoticeText { get; } = Configuration.GetDescription(nameof(Configuration.ShowRemoveToTrashNotice));
+	public string ShowRemoveToTrashNoticeTip { get; } = Configuration.GetHelpText(nameof(Configuration.ShowRemoveToTrashNotice));
 	public string ImportEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.ImportEpisodes));
 	public string ImportPlusTitlesText { get; } = Configuration.GetDescription(nameof(Configuration.ImportPlusTitles));
 	public string ImportPlusTitlesTip => Configuration.ImportPlusTitlesToolTip;
@@ -34,6 +38,7 @@ public class ImportSettingsVM
 
 	public bool AutoScan { get; set; }
 	public bool ShowImportedStats { get; set; }
+	public bool ShowRemoveToTrashNotice { get; set; }
 	public bool ImportEpisodes { get; set; }
 	public bool ImportPlusTitles { get; set; }
 	public bool DownloadEpisodes { get; set; }

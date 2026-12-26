@@ -30,17 +30,21 @@ public class DeviceRegistrationKindConfigurationTests
 	}
 
 	[TestMethod]
-	public void Round_trips_each_kind()
+	public void Always_thunks_to_CurrentAndroid()
 	{
 		var config = Configuration.CreateMockInstance();
-		//Exclude RetailAndroid from this test because it is not a valid option for the setting
-		foreach (var kind in Enum.GetValues<DeviceRegistrationKind>().Where(p => p is not DeviceRegistrationKind.RetailAndroid))
+		foreach (var kind in Enum.GetValues<DeviceRegistrationKind>())
 		{
 			config.DeviceRegistrationKind = kind;
-			Assert.AreEqual(kind, config.DeviceRegistrationKind);
-			Assert.AreEqual(kind, config.CreateEphemeralCopy().DeviceRegistrationKind);
-			Assert.AreEqual(kind, config.GetDeviceRegistrationProfile().Kind);
+			Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
+			Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.CreateEphemeralCopy().DeviceRegistrationKind);
+			Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.GetDeviceRegistrationProfile().Kind);
 		}
+
+		// Legacy Mkb79IPhone stored directly in JSON also thunks back to CurrentAndroid.
+		config.SetNonString(DeviceRegistrationKind.Mkb79IPhone, nameof(Configuration.DeviceRegistrationKind));
+		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
+		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.GetDeviceRegistrationProfile().Kind);
 	}
 
 	[TestMethod]
@@ -55,11 +59,12 @@ public class DeviceRegistrationKindConfigurationTests
 	}
 
 	[TestMethod]
-	public void ValidateEnumSettings_throws_for_invalid_DeviceRegistrationKind()
+	public void ValidateEnumSettings_ignores_invalid_DeviceRegistrationKind_because_it_thunks_to_CurrentAndroid()
 	{
 		var config = Configuration.CreateMockInstance();
 		config.SetNonString("NotARealProfile", nameof(Configuration.DeviceRegistrationKind));
 
-		Assert.ThrowsExactly<InvalidConfigurationValueException>(config.ValidateEnumSettings);
+		config.ValidateEnumSettings();
+		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
 	}
 }

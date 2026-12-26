@@ -11,8 +11,9 @@ public partial class SettingsDialog
 	{
 		this.autoScanCb.Text = desc(nameof(config.AutoScan));
 		this.showImportedStatsCb.Text = desc(nameof(config.ShowImportedStats));
+		this.showRemoveToTrashNoticeCb.Text = desc(nameof(config.ShowRemoveToTrashNotice));
+		toolTip.SetToolTip(showRemoveToTrashNoticeCb, Configuration.GetHelpText(nameof(config.ShowRemoveToTrashNotice)));
 		this.useWebViewCb.Text = desc(nameof(config.UseWebView));
-		this.deviceRegistrationLbl.Text = DeviceRegistrationSettingsUi.SettingLabel;
 		this.importEpisodesCb.Text = desc(nameof(config.ImportEpisodes));
 		this.importPlusTitlesCb.Text = desc(nameof(config.ImportPlusTitles));
 		toolTip.SetToolTip(importPlusTitlesCb, Configuration.ImportPlusTitlesToolTip);
@@ -21,28 +22,22 @@ public partial class SettingsDialog
 
 		autoScanCb.Checked = config.AutoScan;
 		showImportedStatsCb.Checked = config.ShowImportedStats;
+		showRemoveToTrashNoticeCb.Checked = config.ShowRemoveToTrashNotice;
 		useWebViewCb.Checked = config.UseWebView;
 		importEpisodesCb.Checked = config.ImportEpisodes;
 		importPlusTitlesCb.Checked = config.ImportPlusTitles;
 		downloadEpisodesCb.Checked = config.DownloadEpisodes;
 		autoDownloadEpisodesCb.Checked = config.AutoDownloadEpisodes;
-
-		deviceRegistrationCb.Items.Clear();
-		deviceRegistrationCb.Items.AddRange(DeviceRegistrationSettingsUi.Options.Cast<object>().ToArray());
-		deviceRegistrationCb.SelectedItem = DeviceRegistrationSettingsUi.Display(config.DeviceRegistrationKind);
-		toolTip.SetToolTip(deviceRegistrationLbl, Configuration.GetHelpText(nameof(config.DeviceRegistrationKind)));
-		toolTip.SetToolTip(deviceRegistrationCb, DeviceRegistrationSettingsUi.ReLoginNote);
 	}
 	private void Save_ImportLibrary(Configuration config)
 	{
 		config.AutoScan = autoScanCb.Checked;
 		config.ShowImportedStats = showImportedStatsCb.Checked;
+		config.ShowRemoveToTrashNotice = showRemoveToTrashNoticeCb.Checked;
 		config.ImportEpisodes = importEpisodesCb.Checked;
 		config.ImportPlusTitles = importPlusTitlesCb.Checked;
 		config.DownloadEpisodes = downloadEpisodesCb.Checked;
 		config.AutoDownloadEpisodes = autoDownloadEpisodesCb.Checked;
 		config.UseWebView = useWebViewCb.Checked;
-		config.DeviceRegistrationKind = (deviceRegistrationCb.SelectedItem as EnumDisplay<DeviceRegistrationKind>)?.Value
-			?? DeviceRegistrationKind.CurrentAndroid;
 	}
 }

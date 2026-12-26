@@ -56,6 +56,7 @@
             this.scanningToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.visibleBooksToolStripMenuItem = new LibationWinForms.FormattableToolStripMenuItem();
             this.liberateVisibleToolStripMenuItem_VisibleBooksMenu = new LibationWinForms.FormattableToolStripMenuItem();
+            this.uploadVisibleAudiobookshelfToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.replaceTagsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.setBookDownloadedManualToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.setPdfDownloadedManualToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -337,6 +338,7 @@
             // 
             this.visibleBooksToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.liberateVisibleToolStripMenuItem_VisibleBooksMenu,
+            this.uploadVisibleAudiobookshelfToolStripMenuItem,
             this.replaceTagsToolStripMenuItem,
             this.setBookDownloadedManualToolStripMenuItem,
             this.setPdfDownloadedManualToolStripMenuItem,
@@ -354,7 +356,14 @@
             this.liberateVisibleToolStripMenuItem_VisibleBooksMenu.Size = new System.Drawing.Size(314, 22);
             this.liberateVisibleToolStripMenuItem_VisibleBooksMenu.Text = "&Liberate: {0}";
             this.liberateVisibleToolStripMenuItem_VisibleBooksMenu.Click += new System.EventHandler(this.liberateVisible);
-            // 
+            //
+            // uploadVisibleAudiobookshelfToolStripMenuItem
+            //
+            this.uploadVisibleAudiobookshelfToolStripMenuItem.Name = "uploadVisibleAudiobookshelfToolStripMenuItem";
+            this.uploadVisibleAudiobookshelfToolStripMenuItem.Size = new System.Drawing.Size(314, 22);
+            this.uploadVisibleAudiobookshelfToolStripMenuItem.Text = "&Upload Visible Books to Audiobookshelf...";
+            this.uploadVisibleAudiobookshelfToolStripMenuItem.Click += new System.EventHandler(this.uploadVisibleAudiobookshelfToolStripMenuItem_Click);
+            //
             // replaceTagsToolStripMenuItem
             // 
             this.replaceTagsToolStripMenuItem.Name = "replaceTagsToolStripMenuItem";
@@ -570,6 +579,7 @@
             this.productsDisplay.LiberateClicked += ProductsDisplay_LiberateClicked;
             this.productsDisplay.LiberateSeriesClicked += new System.EventHandler<LibationUiBase.GridView.SeriesEntry>(this.ProductsDisplay_LiberateSeriesClicked);
             this.productsDisplay.ConvertToMp3Clicked += ProductsDisplay_ConvertToMp3Clicked;
+            this.productsDisplay.UploadToAudiobookshelfClicked += ProductsDisplay_UploadToAudiobookshelfClicked;
             this.productsDisplay.InitialLoaded += new System.EventHandler(this.productsDisplay_InitialLoaded);
             // 
             // noMatchesPanel
@@ -788,6 +798,7 @@
         private System.Windows.Forms.ToolStripMenuItem autoScanLibraryToolStripMenuItem;
         private LibationWinForms.FormattableToolStripMenuItem visibleBooksToolStripMenuItem;
         private LibationWinForms.FormattableToolStripMenuItem liberateVisibleToolStripMenuItem_VisibleBooksMenu;
+        private System.Windows.Forms.ToolStripMenuItem uploadVisibleAudiobookshelfToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem replaceTagsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem setBookDownloadedManualToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem setDownloadedAutoToolStripMenuItem;

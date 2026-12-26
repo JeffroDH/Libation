@@ -7,6 +7,7 @@ using Dinah.Core;
 using LibationAvalonia.Controls;
 using LibationAvalonia.ViewModels;
 using LibationFileManager;
+using LibationUiBase.GridView;
 using ReactiveUI;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,7 +19,17 @@ namespace LibationAvalonia.Dialogs;
 public partial class BookDetailsDialog : DialogWindow
 {
 	private BookDetailsDialogViewModel? _viewModel;
-	public LibraryBook? LibraryBook
+	/// <summary>The grid row being edited. Its <see cref="GridEntry.LibraryBook"/> can be replaced while this dialog is open.</summary>
+	public LibraryBookEntry? Entry
+	{
+		get => field;
+		set
+		{
+			field = value;
+			LibraryBook = field?.LibraryBook;
+		}
+	}
+	private LibraryBook? LibraryBook
 	{
 		get => field;
 		set
@@ -30,9 +41,11 @@ public partial class BookDetailsDialog : DialogWindow
 		}
 	}
 
-	public string? NewTags => _viewModel?.Tags;
-	public LiberatedStatus BookLiberatedStatus => _viewModel?.BookLiberatedSelectedItem?.Status ?? default;
-	public LiberatedStatus? PdfLiberatedStatus => _viewModel?.PdfLiberatedSelectedItem?.Status;
+	// Null when the user left the value alone. A download can finish while this dialog is open, and saving the
+	// values it opened with would undo that.
+	public string? NewTags => _viewModel is { } vm && vm.Tags != vm.OriginalTags ? vm.Tags : null;
+	public LiberatedStatus? BookLiberatedStatus => _viewModel is { } vm && vm.BookLiberatedSelectedItem != vm.OriginalBookItem ? vm.BookLiberatedSelectedItem?.Status : null;
+	public LiberatedStatus? PdfLiberatedStatus => _viewModel is { } vm && vm.PdfLiberatedSelectedItem != vm.OriginalPdfItem ? vm.PdfLiberatedSelectedItem?.Status : null;
 
 	public BookDetailsDialog()
 	{
@@ -54,15 +67,15 @@ public partial class BookDetailsDialog : DialogWindow
 				.WithPdfStatus(LiberatedStatus.Liberated);
 		}
 	}
-	public BookDetailsDialog(LibraryBook libraryBook) : this()
+	public BookDetailsDialog(LibraryBookEntry entry) : this()
 	{
-		LibraryBook = libraryBook;
+		Entry = entry;
 	}
 
 	protected override async Task SaveAndCloseAsync()
 	{
-		if (LibraryBook is not null)
-			await LibraryBook.UpdateUserDefinedItemAsync(NewTags, bookStatus: BookLiberatedStatus, pdfStatus: PdfLiberatedStatus);
+		if (Entry is not null)
+			await Entry.LibraryBook.UpdateUserDefinedItemAsync(NewTags, BookLiberatedStatus, PdfLiberatedStatus);
 		await base.SaveAndCloseAsync();
 	}
 
@@ -89,6 +102,7 @@ public partial class BookDetailsDialog : DialogWindow
 		public Bitmap Cover { get; set; }
 		public string DetailsText { get; set; }
 		public string Tags { get; set; }
+		public string OriginalTags { get; }
 		public bool IsSpatial { get; }
 
 		public bool HasPDF => PdfLiberatedItems?.Count > 0;
@@ -96,6 +110,8 @@ public partial class BookDetailsDialog : DialogWindow
 		public List<liberatedComboBoxItem> PdfLiberatedItems { get; } = new();
 		public liberatedComboBoxItem? PdfLiberatedSelectedItem { get; set; }
 		public liberatedComboBoxItem? BookLiberatedSelectedItem { get; set; }
+		public liberatedComboBoxItem? OriginalPdfItem { get; }
+		public liberatedComboBoxItem? OriginalBookItem { get; }
 		public ICommand OpenInAudibleCommand { get; }
 
 		public BookDetailsDialogViewModel(LibraryBook libraryBook)
@@ -108,7 +124,7 @@ public partial class BookDetailsDialog : DialogWindow
 			IsSpatial = libraryBook.Book.IsSpatial;
 
 			//init tags
-			Tags = libraryBook.Book.UserDefinedItem.Tags;
+			Tags = OriginalTags = libraryBook.Book.UserDefinedItem.Tags;
 
 			//init cover image
 			byte[]? picture = libraryBook.Book.PictureId is not string picId ? null
@@ -152,7 +168,7 @@ public partial class BookDetailsDialog : DialogWindow
 				if (status == LiberatedStatus.Error)
 					BookLiberatedItems.Add(new() { Status = LiberatedStatus.Error, Text = "Error" });
 
-				BookLiberatedSelectedItem = BookLiberatedItems.SingleOrDefault(s => s.Status == status);
+				BookLiberatedSelectedItem = OriginalBookItem = BookLiberatedItems.SingleOrDefault(s => s.Status == status);
 			}
 
 			//init pdf status
@@ -164,7 +180,7 @@ public partial class BookDetailsDialog : DialogWindow
 					PdfLiberatedItems.Add(new() { Status = LiberatedStatus.Liberated, Text = "Downloaded" });
 					PdfLiberatedItems.Add(new() { Status = LiberatedStatus.NotLiberated, Text = "Download Pending" });
 
-					PdfLiberatedSelectedItem = PdfLiberatedItems.SingleOrDefault(s => s.Status == status);
+					PdfLiberatedSelectedItem = OriginalPdfItem = PdfLiberatedItems.SingleOrDefault(s => s.Status == status);
 				}
 			}
 		}

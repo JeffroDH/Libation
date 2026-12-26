@@ -152,6 +152,31 @@ public class NetworkFileStreamResumeMismatchTests
 	}
 
 	[TestMethod]
+	public async Task BeginDownloadingAsync_starts_over_when_server_ignores_the_range()
+	{
+		var payload = MakePayload(1024, seed: 12);
+		using var server = new RangeTestServer(payload, eTag: "\"same-etag\"") { IgnoresRange = true };
+		using var dir = new TempDir();
+
+		var filePath = Path.Combine(dir.Path, "book.aaxc");
+		var partialLen = 512;
+		await File.WriteAllBytesAsync(filePath, payload[..partialLen]);
+
+		var nfs = DeserializePartial(filePath, server.Url, writePosition: partialLen, contentLength: payload.Length, eTag: "\"same-etag\"");
+		await using (nfs)
+		{
+			await nfs.BeginDownloadingAsync();
+			await nfs.DownloadTask!;
+
+			Assert.IsNull(nfs.DownloadException);
+			Assert.AreEqual(payload.Length, nfs.WritePosition);
+		}
+
+		CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(filePath));
+		CollectionAssert.AreEqual(new long[] { partialLen, 0 }, server.RequestedStartOffsets);
+	}
+
+	[TestMethod]
 	public async Task DownloadLoop_fails_when_reconnect_etag_changes()
 	{
 		var payload = MakePayload(1024, seed: 9);
@@ -239,6 +264,9 @@ public class NetworkFileStreamResumeMismatchTests
 		private readonly Func<int, long, (byte[] Payload, string? ETag, int? MaxBodyBytes)> responseFactory;
 		private int requestCounter;
 
+		/// <summary>Always answer with the whole file and status 200.</summary>
+		public bool IgnoresRange { get; init; }
+
 		public System.Collections.Generic.List<long> RequestedStartOffsets { get; } = new();
 		public string Url => $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/book.aaxc";
 
@@ -292,6 +320,8 @@ public class NetworkFileStreamResumeMismatchTests
 				}
 
 				var (payload, eTag, maxBodyBytes) = responseFactory(reqNum, start);
+				if (IgnoresRange)
+					start = 0;
 				if (start >= payload.Length)
 				{
 					var errHeaders = Encoding.ASCII.GetBytes(
@@ -305,8 +335,15 @@ public class NetworkFileStreamResumeMismatchTests
 				int bytesToSend = maxBodyBytes.HasValue ? Math.Min(len, maxBodyBytes.Value) : len;
 				long end = start + bytesToSend - 1;
 				var sb = new StringBuilder();
-				sb.Append("HTTP/1.1 206 Partial Content\r\n");
-				sb.Append($"Content-Range: bytes {start}-{end}/{payload.Length}\r\n");
+				if (IgnoresRange)
+				{
+					sb.Append("HTTP/1.1 200 OK\r\n");
+				}
+				else
+				{
+					sb.Append("HTTP/1.1 206 Partial Content\r\n");
+					sb.Append($"Content-Range: bytes {start}-{end}/{payload.Length}\r\n");
+				}
 				sb.Append($"Content-Length: {bytesToSend}\r\n");
 				if (eTag is not null)
 					sb.Append($"ETag: {eTag}\r\n");

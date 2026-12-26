@@ -5,6 +5,7 @@ using LibationFileManager;
 using LibationFileManager.Templates;
 using System;
 using System.IO;
+using System.Linq;
 
 namespace FileLiberator;
 
@@ -17,7 +18,7 @@ public partial class DownloadOptions : IDownloadOptions, IDisposable
 	public KeyData[]? DecryptionKeys { get; }
 	public required TimeSpan RuntimeLength { get; init; }
 	public OutputFormat OutputFormat { get; }
-	public required Mpeg4Lib.ChapterInfo ChapterInfo { get; init; }
+	public required Mpeg4Lib.ChapterInfo ChapterInfo { get; set; }
 	public string Title => LibraryBook.Book.Title;
 	public string Subtitle => LibraryBook.Book.Subtitle;
 	public string? Publisher => LibraryBook.Book.Publisher;
@@ -37,6 +38,22 @@ public partial class DownloadOptions : IDownloadOptions, IDisposable
 	public AAXClean.FileType? InputType { get; }
 	public AudibleApi.Common.DrmType DrmType { get; }
 	public AudibleApi.Common.ContentMetadata ContentMetadata { get; }
+
+	private TimeSpan? MaxFileDuration => Config.MaximumFileDuration > 0 ? TimeSpan.FromSeconds(Config.MaximumFileDuration) : null;
+
+	/// <summary>
+	/// Whether an encrypted audiobook is saved as several files. Unencrypted ones never are. This is decided before
+	/// the audio's length is known, so a single chapter that turns out to be over the limit stays one file.
+	/// </summary>
+	public bool SplitIntoFiles
+		=> Config.SplitFilesByChapter && (ChapterInfo.Count > 1 || ChapterInfo.Any(c => c.Duration > MaxFileDuration));
+
+	/// <summary>Splits the chapters that are over the maximum file duration.</summary>
+	public void SplitLongChapters()
+	{
+		if (MaxFileDuration is TimeSpan maxDuration)
+			ChapterInfo = splitLongChapters(ChapterInfo, maxDuration);
+	}
 
 	public string GetMultipartTitle(MultiConvertFileProperties props)
 		=> Templates.ChapterTitle.GetName(LibraryBookDto, props);

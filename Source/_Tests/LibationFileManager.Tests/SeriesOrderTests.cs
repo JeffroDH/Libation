@@ -28,4 +28,14 @@ public class Parse
 	[TestMethod]
 	public void a_numeric_format_does_not_round_a_large_integer()
 		=> SeriesOrder.Parse("2147483647").ToString("F0", CultureInfo.InvariantCulture).Should().Be("2147483647");
+
+	[TestMethod]
+	[DataRow("1", "2", "01")]
+	[DataRow("1.5", "2", "01.5")]
+	[DataRow("10", "2", "10")]
+	[DataRow("1-5", "2", "01-05")]
+	[DataRow("1", "3", "001")]
+	[DataRow("2147483647", "2", "2147483647")]
+	public void an_integer_width_format_zero_pads_the_integer_part(string order, string format, string expected)
+		=> SeriesOrder.Parse(order).ToString(format, CultureInfo.InvariantCulture).Should().Be(expected);
 }

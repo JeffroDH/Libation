@@ -98,6 +98,10 @@ export default defineConfig({
             text: "Daily Download Limit",
             link: "/docs/features/daily-download-limit",
           },
+          {
+            text: "Sharing Conversion Settings",
+            link: "/docs/features/sharing-conversion-settings",
+          },
           { text: "Naming Templates", link: "/docs/features/naming-templates" },
           {
             text: "Parallel Downloads",

@@ -38,7 +38,7 @@ RUN apt-get update && apt-get -y upgrade && \
     mkdir -m777 ${LIBATION_CONFIG_INTERNAL} ${LIBATION_BOOKS_DIR}
 
 COPY --from=build /Source/bin/Publish/Linux-chardonnay /libation
-COPY Docker/* /libation
+COPY Docker/appsettings.json Docker/liberate.sh /libation/
 
 RUN ln -s /libation/LibationCli /usr/local/bin/LibationCli
 

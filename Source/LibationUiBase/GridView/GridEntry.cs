@@ -32,14 +32,35 @@ public abstract class GridEntry : ReactiveObject
 	#region Model properties exposed to the view
 
 	protected bool? remove = false;
-	private Lazy<object?>? _lazyCover;
+	private Func<byte[]?>? _readCover;
+	private WeakReference<object>? _cover;
 	private Rating? _myRating;
+	// Sorting reads these many times for each row.
+	private string? _titleSortable, _seriesSortable;
 	public abstract bool? Remove { get; set; }
 	public EntryStatus? Liberate { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public string? PurchaseDate { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
 	public string? Length { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
 	public LastDownloadStatus? LastDownload { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
-	public object? Cover { get => _lazyCover?.Value; }
+	/// <summary>
+	/// Loaded when a row is shown, and only kept while something shows it. Decoded, the covers of a large library
+	/// take more memory than the rest of the grid.
+	/// </summary>
+	public object? Cover
+	{
+		get
+		{
+			if (_cover?.TryGetTarget(out var cover) is true)
+				return cover;
+
+			var bytes = _readCover?.Invoke();
+			cover = BaseUtil.LoadImage(bytes, PictureSize._80x80);
+
+			// Without a picture this is the default one, which never goes away. Look for the picture again next time.
+			_cover = bytes is null || cover is null ? null : new(cover);
+			return cover;
+		}
+	}
 	public string? Series { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public SeriesOrder? SeriesOrder { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public string? Title { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
@@ -51,6 +72,7 @@ public abstract class GridEntry : ReactiveObject
 	public Rating? ProductRating { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public string? BookTags { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public bool IsSpatial { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
+	public bool IsFinished { get => field; private set => RaiseAndSetIfChanged(ref field, value); }
 	public string? IncludedUntil { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
 	public string? Account { get => field; protected set => RaiseAndSetIfChanged(ref field, value); }
 
@@ -74,7 +96,7 @@ public abstract class GridEntry : ReactiveObject
 		var api = await LibraryBook.GetApiAsync();
 
 		if (await api.ReviewAsync(Book.AudibleProductId, (int)rating.OverallRating, (int)rating.PerformanceRating, (int)rating.StoryRating))
-			await LibraryBook.UpdateUserDefinedItemAsync(Book.UserDefinedItem.Tags, Book.UserDefinedItem.BookStatus, Book.UserDefinedItem.PdfStatus, rating);
+			await LibraryBook.UpdateUserDefinedItemAsync(rating: rating);
 	}
 
 	#endregion
@@ -87,14 +109,14 @@ public abstract class GridEntry : ReactiveObject
 
 	public void UpdateLibraryBook(LibraryBook libraryBook)
 	{
-		UserDefinedItem.ItemChanged -= UserDefinedItem_ItemChanged;
-
+		var isNewRow = Liberate is null;
 		LibraryBook = libraryBook;
 
 		var expanded = Liberate?.Expanded ?? false;
 		Liberate = new EntryStatus(libraryBook);
 		Liberate.Expanded = expanded;
 
+		_titleSortable = _seriesSortable = null;
 		Title = Book.TitleWithSubtitle;
 		Series = Book.SeriesNames(includeIndex: true);
 		SeriesOrder = new SeriesOrder(Book.SeriesLink);
@@ -111,10 +133,13 @@ public abstract class GridEntry : ReactiveObject
 		SeriesIndex = Book.SeriesLink.FirstOrDefault()?.Index ?? 0;
 		BookTags = GetBookTags();
 		IsSpatial = Book.IsSpatial;
+		IsFinished = Book.UserDefinedItem.IsFinished;
 		IncludedUntil = GetIncludedUntilString();
 		Account = libraryBook.Account;
 
-		UserDefinedItem.ItemChanged += UserDefinedItem_ItemChanged;
+		// Not on every update: removing a handler to add it again searches all of them, one for each row in the grid.
+		if (isNewRow)
+			UserDefinedItem.ItemChanged += UserDefinedItem_ItemChanged;
 	}
 
 	protected abstract string? GetBookTags();
@@ -177,6 +202,9 @@ public abstract class GridEntry : ReactiveObject
 				//the reference doesn't change. Must call RaisePropertyChanged instead of RaiseAndSetIfChanged
 				RaisePropertyChanged(nameof(MyRating));
 				break;
+			case nameof(udi.IsFinished):
+				IsFinished = udi.IsFinished;
+				break;
 		}
 	}
 
@@ -187,8 +215,8 @@ public abstract class GridEntry : ReactiveObject
 	public object? GetMemberValue(string? memberName) => memberName switch
 	{
 		nameof(Remove) => Remove.HasValue ? Remove.Value ? RemoveStatus.Removed : RemoveStatus.NotRemoved : RemoveStatus.SomeRemoved,
-		nameof(Title) => Book.TitleSortable(),
-		nameof(Series) => Book.SeriesSortable(),
+		nameof(Title) => _titleSortable ??= Book.TitleSortable(),
+		nameof(Series) => _seriesSortable ??= Book.SeriesSortable(),
 		nameof(SeriesOrder) => SeriesOrder,
 		nameof(Length) => GetLengthInMinutes(),
 		nameof(MyRating) => Book.UserDefinedItem.Rating,
@@ -204,6 +232,7 @@ public abstract class GridEntry : ReactiveObject
 		nameof(Liberate) => Liberate,
 		nameof(DateAdded) => DateAdded,
 		nameof(IsSpatial) => IsSpatial,
+		nameof(IsFinished) => IsFinished,
 		nameof(IncludedUntil) => GetIncludedUntil() ?? default,
 		nameof(Account) => Account,
 		_ => null
@@ -255,23 +284,20 @@ public abstract class GridEntry : ReactiveObject
 
 	protected void LoadCover()
 	{
-		// Get cover art. If it's default, subscribe to PictureCached
-
 		var picId = Book.PictureId ?? Book.PictureLarge;
-		if (picId is null)
-		{
-			// no picture id at all, use built-in default
-			_lazyCover = new Lazy<object?>(() => BaseUtil.LoadImage(null, PictureSize._80x80));
-		}
-		else
-		{
-			(bool isDefault, byte[] picture) = PictureStorage.GetPicture(new PictureDefinition(picId, PictureSize._80x80));
 
-			if (isDefault)
+		// Without a picture id at all, the cover is the built-in default.
+		if (picId is not null)
+		{
+			var definition = new PictureDefinition(picId, PictureSize._80x80);
+			_readCover = () => PictureStorage.ReadPicture(definition);
+
+			// Download missing covers now, not when their row is first shown.
+			if (!PictureStorage.IsDownloaded(definition))
+			{
 				PictureStorage.PictureCached += PictureStorage_PictureCached;
-
-			// Mutable property. Set the field so PropertyChanged isn't fired.
-			_lazyCover = new Lazy<object?>(() => BaseUtil.LoadImage(picture, PictureSize._80x80));
+				PictureStorage.GetPicture(definition);
+			}
 		}
 	}
 
@@ -287,7 +313,9 @@ public abstract class GridEntry : ReactiveObject
 		// logic validation
 		if (e.Definition.PictureId == Book.PictureId)
 		{
-			_lazyCover = new Lazy<object?>(() => BaseUtil.LoadImage(e.Picture, PictureSize._80x80));
+			if (!PictureStorage.IsDownloaded(e.Definition))
+				_readCover = () => e.Picture;
+			_cover = null;
 			RaisePropertyChanged(nameof(Cover));
 			PictureStorage.PictureCached -= PictureStorage_PictureCached;
 		}

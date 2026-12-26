@@ -10,12 +10,26 @@ namespace DtoImporterService;
 
 public class CategoryImporter : ItemsImporterBase
 {
-	protected override IValidator Validator => new CategoryValidator();
+	protected override IValidator Validator => new ClearValidator();
 
 	private Dictionary<string, Category> CategoryCache { get; set; } = new();
-	public HashSet<DataLayer.CategoryLadder> LadderCache { get; private set; } = new();
+
+	// Ladders by their ordered category ids. Looking a ladder up must not scan (and order) every ladder in the library.
+	private Dictionary<string, DataLayer.CategoryLadder> LadderIndex { get; set; } = new();
+
+	private const char LadderKeySeparator = '\u001f';
 
 	public CategoryImporter(LibationContext context) : base(context) { }
+
+	private static string LadderKey(IEnumerable<string?> categoryIds)
+		=> string.Join(LadderKeySeparator, categoryIds);
+
+	private static string LadderKey(DataLayer.CategoryLadder ladder)
+		=> LadderKey(ladder.Categories.Select(category => category.AudibleCategoryId));
+
+	/// <summary>Finds the ladder whose categories, in order, are <paramref name="categoryIds"/>, or null if there is none.</summary>
+	public DataLayer.CategoryLadder? FindLadder(IEnumerable<string?> categoryIds)
+		=> LadderIndex.TryGetValue(LadderKey(categoryIds), out var ladder) ? ladder : null;
 
 	protected override int DoImport(IEnumerable<ImportItem> importItems)
 	{
@@ -23,24 +37,35 @@ public class CategoryImporter : ItemsImporterBase
 		loadLocal_categories();
 
 		// upsert
-		//Import item may not have no (null) categories
-		var categoryLadders = importItems
-			.Where(i => i.DtoItem.CategoryLadders is not null)
-			.SelectMany(i => i.DtoItem.CategoryLadders!)
-			.Select(cl => cl?.Ladder)
-			.Where(l => l?.Length > 0)
-			.OfType<Ladder[]>()
-			.ToList();
+		var categoryLadders = importItems.SelectMany(i => GetUsableLadders(i.DtoItem)).ToList();
 
 		var qtyNew = upsertCategories(categoryLadders);
 		return qtyNew;
 	}
 
+	/// <summary>
+	/// The item's category ladders without the categories that lack an id or a name. A ladder with none left is dropped.
+	/// A category repeated within a ladder is kept only at its first position.
+	/// </summary>
+	internal static IEnumerable<Ladder[]> GetUsableLadders(Item item)
+		=> (item.CategoryLadders ?? [])
+		.Select(cl => (cl?.Ladder ?? [])
+			.OfType<Ladder>()
+			.Where(l => !string.IsNullOrWhiteSpace(l.CategoryId) && !string.IsNullOrWhiteSpace(l.CategoryName))
+			.DistinctBy(l => l.CategoryId)
+			.ToArray())
+		.Where(l => l.Length > 0);
+
 	private void loadLocal_categories()
 	{
 		// load existing => local
-		LadderCache = DbContext.GetCategoryLadders().ToHashSet();
-		CategoryCache = LadderCache.SelectMany(cl => cl.Categories).ToDictionarySafe(c => c.AudibleCategoryId);
+		// Databases written by older versions may contain the same ladder several times. Equal ladders have the
+		// same order, so either of them is a valid lookup result.
+		var ladders = DbContext.GetCategoryLadders().ToList();
+		LadderIndex = new();
+		foreach (var ladder in ladders)
+			LadderIndex[LadderKey(ladder)] = ladder;
+		CategoryCache = ladders.SelectMany(cl => cl.Categories).ToDictionarySafe(c => c.AudibleCategoryId);
 	}
 
 	// only use after loading contributors => local
@@ -54,10 +79,8 @@ public class CategoryImporter : ItemsImporterBase
 
 			for (var i = 0; i < ladder.Length; i++)
 			{
-				var id = ladder[i].CategoryId;
-				var name = ladder[i].CategoryName;
-				if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name))
-					continue;
+				var id = ladder[i].CategoryId!;
+				var name = ladder[i].CategoryName!;
 
 				if (!CategoryCache.TryGetValue(id, out var category))
 				{
@@ -68,10 +91,9 @@ public class CategoryImporter : ItemsImporterBase
 				categories.Add(category);
 			}
 
-			var categoryLadder = new DataLayer.CategoryLadder(categories);
-			if (!LadderCache.Contains(categoryLadder))
+			if (FindLadder(categories.Select(c => c.AudibleCategoryId)) is null)
 			{
-				addCategoryLadder(categoryLadder);
+				addCategoryLadder(new DataLayer.CategoryLadder(categories));
 				qtyNew++;
 			}
 		}
@@ -86,7 +108,7 @@ public class CategoryImporter : ItemsImporterBase
 			var entityEntry = DbContext.CategoryLadders.Add(categoryList);
 			var entity = entityEntry.Entity;
 
-			LadderCache.Add(entity);
+			LadderIndex[LadderKey(entity)] = entity;
 			return entity;
 		}
 		catch (Exception ex)

@@ -26,7 +26,7 @@ public class Contributor
 	internal int ContributorId { get; private set; }
 	public string Name { get; private set; }
 
-	private readonly HashSet<BookContributor> _booksLink;
+	internal HashSet<BookContributor> _booksLink;
 	public IEnumerable<BookContributor> BooksLink => _booksLink?.ToList() ?? [];
 
 	public string? AudibleContributorId { get; private set; }

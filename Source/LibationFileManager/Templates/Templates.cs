@@ -23,6 +23,7 @@ public abstract class Templates
 {
 	public const string ErrorFullPathIsInvalid = @"No colons or full paths allowed. Eg: should not start with C:\";
 	public const string WarningNoChapterNumberTag = "Should include chapter number tag in template used for naming files which are split by chapter. Ie: <ch#> or <ch# 0>";
+	public const string WarningNoIdTag = "Should include <id> (ASIN) in either the folder or file template so Libation can locate your files later.";
 
 	//Assigning the properties in the static constructor will require all
 	//Templates users to have a valid configuration file. To allow tests

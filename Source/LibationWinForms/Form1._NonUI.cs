@@ -1,5 +1,6 @@
 ﻿using ApplicationServices;
 using AudibleUtilities;
+using DataLayer;
 using Dinah.Core.Threading;
 using Dinah.Core.WindowsDesktop.Drawing;
 using FileManager;
@@ -43,8 +44,20 @@ public partial class Form1
 		if (libraryStats.PendingBooks + libraryStats.pdfsNotDownloaded <= 0)
 			return;
 
+		IEnumerable<LibraryBook> libraryBooks;
+		try
+		{
+			libraryBooks = libraryStats.GetLibraryBooks();
+		}
+		catch (Exception ex)
+		{
+			// Unhandled here for the same reason as above. The next count tries again.
+			Serilog.Log.Logger.Error(ex, "Failed to load the library for automatic downloads");
+			return;
+		}
+
 		// RunWorkerCompleted has no SynchronizationContext; queue items require the UI thread.
-		this.UIThreadAsync(() => _ = BackupAllBooksAsync(libraryStats.LibraryBooks, notifyIfNothingQueued: false));
+		this.UIThreadAsync(() => _ = BackupAllBooksAsync(libraryBooks, notifyIfNothingQueued: false));
 	}
 
 	private void AudibleApiStorage_LoadError(object? sender, AccountSettingsLoadErrorEventArgs e)

@@ -1,0 +1,23 @@
+services:
+  libation-gui:
+    build:
+      context: .
+      args:
+        # Pin a specific release tag (e.g. 14.3.4) or leave as "latest".
+        LIBATION_VERSION: latest
+    container_name: libation-gui
+    restart: unless-stopped
+    stop_grace_period: 1m
+    ports:
+      # Access the web UI at http://localhost:5800 (bound to localhost by default).
+      - "127.0.0.1:5800:5800"
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - DISPLAY_WIDTH=1280
+      - DISPLAY_HEIGHT=800
+      - LIBATION_CONFIG_DIR=/config/Libation
+    volumes:
+      - ./config:/config/Libation
+      - ./books:/data
+      - /etc/localtime:/etc/localtime:ro

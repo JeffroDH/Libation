@@ -37,7 +37,6 @@ public class ImportantSettingsVM : ViewModelBase
 		CreationTime = DateTimeSources.SingleOrDefault(v => v.Value == config.CreationTime) ?? DateTimeSources[0];
 		LastWriteTime = DateTimeSources.SingleOrDefault(v => v.Value == config.LastWriteTime) ?? DateTimeSources[0];
 		UseWebView = config.UseWebView;
-		SelectedDeviceRegistration = DeviceRegistrationSettingsUi.Display(config.DeviceRegistrationKind);
 		CheckForUpgradesAtStartup = config.CheckForUpgradesAtStartup;
 		CheckForPreRelease = config.CheckForPreRelease;
 		LoggingLevel = config.LogLevel;
@@ -83,13 +82,22 @@ public class ImportantSettingsVM : ViewModelBase
 		config.CreationTime = CreationTime.Value;
 		config.LastWriteTime = LastWriteTime.Value;
 		config.UseWebView = UseWebView;
-		config.DeviceRegistrationKind = SelectedDeviceRegistration.Value;
 		config.CheckForUpgradesAtStartup = CheckForUpgradesAtStartup;
 		config.CheckForPreRelease = CheckForPreRelease;
 		config.LogLevel = LoggingLevel;
 		config.TokenStorageMethod = SelectedTokenStorageMethod;
 		initialTokenStorageMethod = SelectedTokenStorageMethod;
 		RefreshTokenStorageUiState();
+	}
+
+	/// <summary>
+	/// Refresh only the settings that can be imported from a conversion settings file, so unsaved
+	/// edits elsewhere in the settings dialog are preserved.
+	/// </summary>
+	public void ReloadConversionSettings(Configuration config)
+	{
+		CreationTime = DateTimeSources.SingleOrDefault(v => v.Value == config.CreationTime) ?? DateTimeSources[0];
+		LastWriteTime = DateTimeSources.SingleOrDefault(v => v.Value == config.LastWriteTime) ?? DateTimeSources[0];
 	}
 
 	public LongPath GetBooksDirectory()
@@ -131,14 +139,14 @@ public class ImportantSettingsVM : ViewModelBase
 	private TokenStorageMethod SelectedTokenStorageMethod
 		=> TokenStorageSettingsUi.MethodFromCheckbox(EncryptTokens);
 
-	public List<Configuration.KnownDirectories> KnownDirectories { get; } = new()
-	{
+	public List<Configuration.KnownDirectories> KnownDirectories { get; } = Configuration.SelectableKnownDirectories(
+	[
 		Configuration.KnownDirectories.LibationFiles,
 		Configuration.KnownDirectories.MyMusic,
 		Configuration.KnownDirectories.MyDocs,
 		Configuration.KnownDirectories.AppDir,
 		Configuration.KnownDirectories.UserProfile
-	};
+	]);
 
 	public string BooksText { get; } = Configuration.GetDescription(nameof(Configuration.Books));
 	public string SavePodcastsToParentFolderText { get; } = Configuration.GetDescription(nameof(Configuration.SavePodcastsToParentFolder));
@@ -151,13 +159,13 @@ public class ImportantSettingsVM : ViewModelBase
 		.ToArray();
 
 	public string UseWebViewText { get; } = Configuration.GetDescription(nameof(Configuration.UseWebView));
-	public string DeviceRegistrationKindText { get; } = DeviceRegistrationSettingsUi.SettingLabel;
-	public string DeviceRegistrationKindTip { get; } = Configuration.GetHelpText(nameof(Configuration.DeviceRegistrationKind));
-	public string DeviceRegistrationReLoginNote { get; } = DeviceRegistrationSettingsUi.ReLoginNote;
-	public EnumDisplay<DeviceRegistrationKind>[] DeviceRegistrationOptions { get; } = DeviceRegistrationSettingsUi.Options;
-	/// <summary>When true, the Use WebView setting is disabled (e.g. when running in Linux Snap to avoid portal/sandbox crashes).</summary>
-	public bool UseWebViewSettingDisabled => Configuration.IsRunningUnderSnap;
-	public string UseWebViewSnapMessage { get; } = Configuration.IsRunningUnderSnap ? "Disabled when running in Linux Snap (avoids login crash). Use external browser instead." : "";
+	/// <summary>When true, the Use WebView setting is disabled (e.g. when running in Linux Snap or Flatpak to avoid portal/sandbox crashes).</summary>
+	public bool UseWebViewSettingDisabled => Configuration.IsRunningInLinuxSandbox;
+	public string UseWebViewSandboxMessage { get; } = Configuration.IsRunningUnderSnap
+		? "Disabled when running in Linux Snap (avoids login crash). Use external browser instead."
+		: Configuration.IsRunningUnderFlatpak
+			? "Disabled when running as a Flatpak (avoids login crash). Use external browser instead."
+			: "";
 	public string CheckForUpgradesAtStartupText { get; } = Configuration.GetDescription(nameof(Configuration.CheckForUpgradesAtStartup));
 	public string CheckForUpgradesAtStartupTip { get; } = Configuration.GetHelpText(nameof(Configuration.CheckForUpgradesAtStartup));
 	public string CheckForPreReleaseText { get; } = Configuration.GetDescription(nameof(Configuration.CheckForPreRelease));
@@ -176,6 +184,12 @@ public class ImportantSettingsVM : ViewModelBase
 	public string ConvertButtonToolTip { get; } = TokenStorageSettingsUi.ConvertButtonToolTip;
 	public string ExportButtonText { get; } = TokenStorageSettingsUi.ExportButtonText;
 	public string ExportButtonToolTip { get; } = TokenStorageSettingsUi.ExportButtonToolTip;
+	public string ConversionSettingsSectionLabel { get; } = ConversionSettingsUi.SectionLabel;
+	public string ConversionSettingsDescription { get; } = ConversionSettingsUi.SectionDescription;
+	public string ExportConversionSettingsText { get; } = ConversionSettingsUi.ExportButtonText;
+	public string ExportConversionSettingsToolTip { get; } = ConversionSettingsUi.ExportButtonToolTip;
+	public string ImportConversionSettingsText { get; } = ConversionSettingsUi.ImportButtonText;
+	public string ImportConversionSettingsToolTip { get; } = ConversionSettingsUi.ImportButtonToolTip;
 	public bool CanEditEncryptTokens { get; }
 	public bool ExportButtonEnabled { get; }
 
@@ -184,10 +198,9 @@ public class ImportantSettingsVM : ViewModelBase
 	public bool OverwriteExisting { get; set; }
 	public float GridScaleFactor { get; set; }
 	public float GridFontScaleFactor { get; set; }
-	public EnumDisplay<Configuration.DateTimeSource> CreationTime { get; set; }
-	public EnumDisplay<Configuration.DateTimeSource> LastWriteTime { get; set; }
+	public EnumDisplay<Configuration.DateTimeSource> CreationTime { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
+	public EnumDisplay<Configuration.DateTimeSource> LastWriteTime { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
 	public bool UseWebView { get; set; }
-	public EnumDisplay<DeviceRegistrationKind> SelectedDeviceRegistration { get; set; }
 	public bool CheckForUpgradesAtStartup { get; set; }
 	public bool CheckForPreRelease { get; set; }
 	public Serilog.Events.LogEventLevel LoggingLevel { get; set; }

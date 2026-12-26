@@ -15,7 +15,7 @@ partial class MainVM
 	{
 		try
 		{
-			var startFolder = Configuration.Instance.Books?.PathWithoutPrefix;
+			var startFolder = await Task.Run(() => FolderPickerInitialPath.GetExistingDirectoryOrNull(Configuration.Instance.Books?.Path));
 			var options = new FilePickerSaveOptions
 			{
 				Title = "Where to export Library",

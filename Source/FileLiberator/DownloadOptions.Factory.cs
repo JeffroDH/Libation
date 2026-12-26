@@ -331,7 +331,7 @@ public partial class DownloadOptions
 			stripBranding(chapters, chapterInfo.BrandIntroDurationMs, chapterInfo.BrandOutroDurationMs);
 
 		if (config.SplitFilesByChapter)
-			combineShortChapters(chapters, config.MinimumFileDuration * 1000);
+			combineShortChapters(chapters, config.MinimumFileDuration * 1000L);
 
 		var dlOptions = new DownloadOptions(config, libraryBook, licInfo)
 		{
@@ -525,6 +525,33 @@ public partial class DownloadOptions
 				chapters.RemoveAt(i + 1);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Splits every chapter longer than <paramref name="maxDuration"/> into the fewest equal parts that fit. Equal
+	/// parts are always longer than half the limit, so a chapter never leaves a tiny leftover file.
+	/// </summary>
+	internal static Mpeg4Lib.ChapterInfo splitLongChapters(Mpeg4Lib.ChapterInfo chapters, TimeSpan maxDuration)
+	{
+		var split = new Mpeg4Lib.ChapterInfo(chapters.StartOffset);
+		foreach (var chapter in chapters)
+		{
+			if (chapter.Duration <= maxDuration)
+			{
+				split.AddChapter(chapter.Title, chapter.Duration);
+				continue;
+			}
+
+			var partCount = (chapter.Duration.Ticks - 1) / maxDuration.Ticks + 1;
+			var remaining = chapter.Duration;
+			for (var part = 1; part <= partCount; part++)
+			{
+				var duration = TimeSpan.FromTicks(remaining.Ticks / (partCount - part + 1));
+				split.AddChapter($"{chapter.Title} (Part {part} of {partCount})", duration);
+				remaining -= duration;
+			}
+		}
+		return split;
 	}
 
 	public static void stripBranding(List<Chapter> chapters, long introMs, long outroMs)

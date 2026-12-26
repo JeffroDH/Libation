@@ -135,19 +135,6 @@ public class LongPath
 	}
 
 	[JsonIgnore]
-	public string LongPathName
-	{
-		get
-		{
-			if (!IsWindows) return Path;
-
-			StringBuilder longPathBuffer = new(MaxPathLength);
-			GetLongPathName(Path, longPathBuffer, MaxPathLength);
-			return longPathBuffer.ToString();
-		}
-	}
-
-	[JsonIgnore]
 	public string PathWithoutPrefix
 	{
 		get
@@ -170,8 +157,4 @@ public class LongPath
 
 	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
 	private static extern int GetShortPathName([MarshalAs(UnmanagedType.LPWStr)] string path, [MarshalAs(UnmanagedType.LPWStr)] StringBuilder shortPath, int shortPathLength);
-
-	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-	private static extern int GetLongPathName([MarshalAs(UnmanagedType.LPWStr)] string lpszShortPath, [MarshalAs(UnmanagedType.LPWStr)] StringBuilder lpszLongPath, int cchBuffer);
-
 }

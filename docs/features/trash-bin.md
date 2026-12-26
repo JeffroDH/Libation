@@ -15,10 +15,21 @@ Three ways, depending on how many books you mean:
   [search](/docs/features/searching-and-filtering) for what you want gone and remove the result in one go.
 - **Import > Remove Library Books.** Scans your account first and pre-checks the books it did not find, which
   is how you clear out titles you no longer own. Nothing is removed until you click **Remove N Books from
-  Libation** and confirm, and the confirmation lists every title.
+  Libation** and confirm, and the confirmation lists every title. If you have several accounts, **Remove Books
+  from Some Accounts** only checks books from the accounts you pick. If the scan finds nothing at all in one
+  account or marketplace but does in others, Libation tells you and leaves the books from there unchecked.
 
 A removed book disappears from the grid, from search results, and from the counts in the status bar. That is
 the whole point, but it also means nothing about the main window will remind you the book exists.
+
+After a removal succeeds, Libation shows a notice saying the books were moved to the Trash Bin (not
+permanently deleted) and how to get them back: open **Settings > Trash Bin**, tick the books, and click
+**Restore**. The notice has a **Show this notice every time** checkbox; uncheck it to stop seeing it. You can
+turn it back on later with **Show a notice when books are removed from the library?** in
+**Settings > Import library**.
+
+The notice is only shown for books moved to the trash. Permanently deleting from the Trash Bin and
+removing Plus titles from your Audible account do not show it.
 
 ## Finding what you removed
 

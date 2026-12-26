@@ -35,15 +35,15 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 		_dailyDownloadLimitUnit = DailyDownloadLimitUnits.SingleOrDefault(u => u.Value == config.DailyDownloadLimitUnit) ?? DailyDownloadLimitUnits[0];
 	}
 
-	public List<Configuration.KnownDirectories> KnownDirectories { get; } = new()
-	{
+	public List<Configuration.KnownDirectories> KnownDirectories { get; } = Configuration.SelectableKnownDirectories(
+	[
 		Configuration.KnownDirectories.WinTemp,
 		Configuration.KnownDirectories.ApplicationData,
 		Configuration.KnownDirectories.UserProfile,
 		Configuration.KnownDirectories.AppDir,
 		Configuration.KnownDirectories.MyDocs,
 		Configuration.KnownDirectories.LibationFiles
-	};
+	]);
 
 	public void SaveSettings(Configuration config)
 	{
@@ -121,7 +121,14 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 
 	#endregion
 
-	public string UseCoverAsFolderIconText { get; } = Configuration.GetDescription(nameof(Configuration.UseCoverAsFolderIcon));
+	public string UseCoverAsFolderIconText { get; } = Configuration.IsLinux
+		? Configuration.GetDescription(nameof(Configuration.UseCoverAsFolderIcon)) + " (Windows/SMB)"
+		: Configuration.GetDescription(nameof(Configuration.UseCoverAsFolderIcon));
+	public string? UseCoverAsFolderIconTip { get; } = Configuration.IsLinux
+		? "On Linux this writes the Windows Explorer folder icon files (Icon.ico + desktop.ini) for a library shared over SMB. "
+			+ "The hidden/system attributes only apply when Libation runs on the Samba server itself, on a filesystem that supports user extended attributes; "
+			+ "Samba clients writing through an SMB mount cannot set them."
+		: null;
 	public string SaveMetadataToFileText { get; } = Configuration.GetDescription(nameof(Configuration.SaveMetadataToFile));
 	public string PostProcessingScriptText { get; } = Configuration.GetDescription(nameof(Configuration.PostProcessingScript));
 	public string PostProcessingScriptTip { get; } = Configuration.GetHelpText(nameof(Configuration.PostProcessingScript));
@@ -139,8 +146,20 @@ public class DownloadDecryptSettingsVM : ViewModelBase
 	public string FolderTemplate { get => _folderTemplate; set { this.RaiseAndSetIfChanged(ref _folderTemplate, value); } }
 	public string FileTemplate { get => _fileTemplate; set { this.RaiseAndSetIfChanged(ref _fileTemplate, value); } }
 	public string ChapterFileTemplate { get => _chapterFileTemplate; set { this.RaiseAndSetIfChanged(ref _chapterFileTemplate, value); } }
-	public bool UseCoverAsFolderIcon { get; set; }
-	public bool SaveMetadataToFile { get; set; }
+	public bool UseCoverAsFolderIcon { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
+	/// <summary>
+	/// Refresh only the settings that can be imported from a conversion settings file, so unsaved
+	/// edits elsewhere in the settings dialog are preserved.
+	/// </summary>
+	public void ReloadConversionSettings(Configuration config)
+	{
+		FolderTemplate = config.FolderTemplate;
+		FileTemplate = config.FileTemplate;
+		ChapterFileTemplate = config.ChapterFileTemplate;
+		UseCoverAsFolderIcon = config.UseCoverAsFolderIcon;
+		SaveMetadataToFile = config.SaveMetadataToFile;
+	}
+	public bool SaveMetadataToFile { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
 	public string PostProcessingScript { get => field; set => this.RaiseAndSetIfChanged(ref field, value); }
 
 	public bool BadBookAsk { get; set; }

@@ -3,7 +3,9 @@ using DataLayer;
 using LibationFileManager;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -46,26 +48,74 @@ public class LocatedAudiobooksViewModel : ReactiveObject
 		await Task.Run(() => FindAndAddBooksInternal(searchdir, cancellation), cancellation).ConfigureAwait(false);
 	}
 
+	/// <summary>
+	/// Saving one book costs as much as saving hundreds: it writes the file locations and the search index, and
+	/// refreshes the grid. So save what was found once in a while.
+	/// </summary>
+	private static readonly TimeSpan saveInterval = TimeSpan.FromSeconds(1);
+
 	private async Task FindAndAddBooksInternal(string searchdir, CancellationToken cancellation)
 	{
-		await foreach (var book in AudioFileStorage.FindAudiobooksAsync(searchdir, cancellation))
+		List<FilePathCache.CacheEntry> unsaved = [];
+		var sinceSave = Stopwatch.StartNew();
+
+		try
+		{
+			await foreach (var book in AudioFileStorage.FindAudiobooksAsync(searchdir, cancellation))
+			{
+				unsaved.Add(book);
+				show(book);
+
+				if (sinceSave.Elapsed >= saveInterval)
+				{
+					await save();
+					sinceSave.Restart();
+				}
+			}
+		}
+		finally
+		{
+			await save();
+		}
+
+		// A file that cannot be shown, because the window is closing for example, is still saved.
+		void show(FilePathCache.CacheEntry book)
 		{
 			try
 			{
-				FilePathCache.Insert(book);
-
-				var lb = DbContexts.GetLibraryBook_Flat_NoTracking(book.Id);
-				if (lb is not null && lb.Book?.UserDefinedItem.BookStatus is not LiberatedStatus.Liberated)
-					await lb.UpdateBookStatusAsync(LiberatedStatus.Liberated);
-
-				cancellation.ThrowIfCancellationRequested();
-				AddFoundFile(book);
+				if (!cancellation.IsCancellationRequested)
+					AddFoundFile(book);
 			}
-			catch (OperationCanceledException) { }
 			catch (Exception ex)
 			{
-				Serilog.Log.Error(ex, "Error adding found audiobook file to Libation. {@audioFile}", book);
+				Serilog.Log.Error(ex, "Error showing found audiobook file. {@audioFile}", book);
 			}
+		}
+
+		async Task save()
+		{
+			if (unsaved.Count == 0)
+				return;
+
+			try
+			{
+				FilePathCache.Insert(unsaved);
+
+				// Read again each time, because scans and downloads go on during the search.
+				var ids = unsaved.Select(f => f.Id).ToHashSet();
+				var books = DbContexts.GetLibrary_Flat_NoTracking(includeParents: true)
+					.Where(lb => ids.Contains(lb.Book.AudibleProductId))
+					.DistinctBy(lb => lb.Book.AudibleProductId)
+					.Where(lb => lb.Book.UserDefinedItem.BookStatus is not LiberatedStatus.Liberated)
+					.ToList();
+				if (books.Count > 0)
+					await books.UpdateBookStatusAsync(LiberatedStatus.Liberated);
+			}
+			catch (Exception ex)
+			{
+				Serilog.Log.Error(ex, "Error adding found audiobook files to Libation. {@audioFiles}", unsaved);
+			}
+			unsaved = [];
 		}
 	}
 }
