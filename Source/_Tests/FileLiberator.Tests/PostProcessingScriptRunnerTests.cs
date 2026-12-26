@@ -104,7 +104,7 @@ public class PostProcessingScriptRunnerTests
 
 		await PostProcessingScriptRunner.TryRunAsync(libraryBook, Configuration.Instance);
 
-		var output = File.ReadAllText(outputFile);
+		var output = File.ReadAllText(outputFile).Replace("\r\n", "\n");
 		StringAssert.Contains(output, "LIBATION_METADATA_FILE=\n");
 	}
 
