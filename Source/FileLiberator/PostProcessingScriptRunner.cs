@@ -76,16 +76,15 @@ public static class PostProcessingScriptRunner
 		string bookDir;
 		try
 		{
-			AudibleFileStorage.Audio.Refresh();
-			var audioPaths = AudibleFileStorage.Audio.GetPaths(libraryBook.Book.AudibleProductId)
-				.Select(p => (string)p)
-				.Where(File.Exists)
-				.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-				.ToList();
+			// Newly liberated files are already in FilePathCache (OnFileCreated) and in the book's
+			// destination folder. DownloadDecryptBook also refreshes the Books listing after moving
+			// audio into place. A full Refresh() here would rescan the entire library once per book.
+			var destinationDir = AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, configuration);
+			var audioPaths = CollectAudioPaths(libraryBook.Book.AudibleProductId, destinationDir);
 
 			bookDir = audioPaths.Count > 0
-				? Path.GetDirectoryName(audioPaths[0]) ?? AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, configuration)
-				: AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, configuration);
+				? Path.GetDirectoryName(audioPaths[0]) ?? destinationDir
+				: destinationDir;
 
 			var audioFile = audioPaths.FirstOrDefault() ?? FindFirstAudioFile(bookDir) ?? "";
 			var metadataFile = FindMetadataFile(bookDir) ?? "";
@@ -443,15 +442,50 @@ public static class PostProcessingScriptRunner
 			.ToList();
 	}
 
+	/// <summary>
+	/// Finds this book's audio without rescanning the whole library. FilePathCache is updated as
+	/// each liberated file is written; GetPaths also consults that cache and the existing Books
+	/// listing; the destination folder scan covers files that landed on disk this run even if
+	/// those caches have not caught up yet.
+	/// </summary>
+	private static List<string> CollectAudioPaths(string productId, string destinationDir)
+	{
+		var audioPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		foreach (var cached in FilePathCache.GetFiles(productId))
+		{
+			if (cached.fileType == FileType.Audio && File.Exists(cached.path))
+				audioPaths.Add(cached.path);
+		}
+
+		foreach (var path in AudibleFileStorage.Audio.GetPaths(productId))
+		{
+			if (File.Exists(path))
+				audioPaths.Add(path);
+		}
+
+		var destinationAudio = EnumerateAudioFiles(destinationDir).ToList();
+		var matchingDestinationAudio = destinationAudio
+			.Where(p => Path.GetFileName(p).Contains(productId, StringComparison.OrdinalIgnoreCase))
+			.ToList();
+		foreach (var path in matchingDestinationAudio.Count > 0 ? matchingDestinationAudio : destinationAudio)
+			audioPaths.Add(path);
+
+		return audioPaths
+			.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+			.ToList();
+	}
+
 	private static string? FindFirstAudioFile(string bookDir)
+		=> EnumerateAudioFiles(bookDir).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+
+	private static IEnumerable<string> EnumerateAudioFiles(string bookDir)
 	{
 		if (string.IsNullOrWhiteSpace(bookDir) || !Directory.Exists(bookDir))
-			return null;
+			return [];
 
 		return Directory.EnumerateFiles(bookDir, "*.*", SearchOption.TopDirectoryOnly)
-			.Where(p => FileTypes.GetFileTypeFromPath(p) == FileType.Audio)
-			.OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-			.FirstOrDefault();
+			.Where(p => FileTypes.GetFileTypeFromPath(p) == FileType.Audio);
 	}
 
 	private static string? FindMetadataFile(string bookDir)

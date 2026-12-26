@@ -53,10 +53,11 @@ Create an API token in Audiobookshelf under your user account settings (see Audi
 When auto-upload is enabled and configured:
 
 1. Libation liberates the book as usual (download and decrypt, then PDF if any).
-2. Libation uploads the liberated audio file(s) to the selected Audiobookshelf library and folder.
-3. If Libation saved cover art for that book, the cover image is included in the upload.
-4. If **Include PDFs when uploading to Audiobookshelf** is enabled, known local PDFs for that book are included.
-5. Title, author, and series from Libation's library data are sent as upload metadata.
+2. If a [post-processing script](/docs/features/post-processing-script) is configured, Libation runs it next.
+3. Libation uploads the liberated audio file(s) to the selected Audiobookshelf library and folder.
+4. If Libation saved cover art for that book, the cover image is included in the upload.
+5. If **Include PDFs when uploading to Audiobookshelf** is enabled, known local PDFs for that book are included.
+6. Title, author, and series from Libation's library data are sent as upload metadata.
 
 Upload runs for GUI download/decrypt and for CLI `liberate`. It does **not** run on the separate **Convert to MP3** queue or `libationcli convert` - those paths only convert local files.
 

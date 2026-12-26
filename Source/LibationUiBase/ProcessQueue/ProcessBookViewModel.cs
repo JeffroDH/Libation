@@ -163,6 +163,7 @@ public class ProcessBookViewModel : ReactiveObject
 	{
 		ProcessBookResult result = ProcessBookResult.None;
 		var downloadedBook = false;
+		var postProcessingRan = false;
 		// Only a manual upload is the book's sole step. When upload is appended to a download it stays a
 		// courtesy step: its failure must not turn an otherwise successful liberation into a queue error.
 		uploadIsOnlyStep = Processes.Count == 1;
@@ -174,11 +175,20 @@ public class ProcessBookViewModel : ReactiveObject
 			while (Processes.Count > 0)
 			{
 				var processable = CurrentProcessable;
+
+				// After decrypt and PDF, run the script before Audiobookshelf upload so the upload
+				// sees files the script added or changed in place. Script failures never abort.
+				if (downloadedBook && !postProcessingRan && processable is UploadToAudiobookshelf)
+				{
+					await PostLiberationFollowUp.RunScriptAsync(LibraryBook, Configuration);
+					postProcessingRan = true;
+				}
+
 				var isDownloadDecrypt = processable is DownloadDecryptBook;
 				var downloadApplied = isDownloadDecrypt && processable.Validate(LibraryBook);
 				result = await ExecuteProcessableAsync(processable);
 
-				if (downloadApplied && result is ProcessBookResult.Success)
+				if ((downloadApplied || CountSuccessfulStepAsDownloadForTests) && result is ProcessBookResult.Success)
 					downloadedBook = true;
 
 				if (processable is ILicensedDownload { ObtainedLicense: { } license })
@@ -191,10 +201,10 @@ public class ProcessBookViewModel : ReactiveObject
 					break;
 			}
 
-			// After decrypt, PDF, and upload so the script sees every file Libation wrote for this book.
-			// A later PDF or upload failure still leaves a liberated book, so the script still runs.
-			if (downloadedBook)
-				await PostProcessingScriptRunner.TryRunAsync(LibraryBook, Configuration);
+			// A PDF failure still leaves a liberated book, so the script still runs. Upload is
+			// skipped when an earlier step failed, matching the previous queue behaviour.
+			if (downloadedBook && !postProcessingRan)
+				await PostLiberationFollowUp.RunScriptAsync(LibraryBook, Configuration);
 		}
 		finally
 		{
@@ -407,6 +417,13 @@ public class ProcessBookViewModel : ReactiveObject
 			LogError($"{processable.Name}:  Error while cancelling", ex);
 		}
 	}
+
+	/// <summary>Lets tests drive the queue without a real download/decrypt.</summary>
+	internal void EnqueueProcessableForTests(Processable processable)
+		=> Processes.Enqueue(() => processable);
+
+	/// <summary>Lets tests treat a stub step as a successful liberation.</summary>
+	internal bool CountSuccessfulStepAsDownloadForTests { get; set; }
 
 	public ProcessBookViewModel AddDownloadPdf() => AddProcessable<DownloadPdf>();
 	public ProcessBookViewModel AddDownloadDecryptBook()

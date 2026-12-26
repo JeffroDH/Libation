@@ -535,4 +535,89 @@ public class UploadToAudiobookshelfTests
 			Directory.Delete(booksDirectory, recursive: true);
 		}
 	}
+
+	[TestMethod]
+	public void GetFilesToUpload_sees_audio_rewritten_in_place()
+	{
+		var directory = CreateEmptyBooksDirectory();
+		try
+		{
+			var config = ConfiguredForAudiobookshelf();
+			config.Books = directory;
+			AudibleUtilities.AudibleApiStorage.EnsureAccountsSettingsFileExists();
+			var book = LibraryBookWith(LiberatedStatus.Liberated);
+			var audio = Path.Combine(directory, "B0TEST0001.m4b");
+			File.WriteAllText(audio, "original audio");
+			FilePathCache.Insert(book.Book.AudibleProductId, audio);
+
+			File.WriteAllText(audio, "retagged audio");
+
+			var files = UploadToAudiobookshelf.Create(config).GetFilesToUpload(book)
+				.Select(p => ((LongPath)p).PathWithoutPrefix).ToArray();
+
+			CollectionAssert.AreEqual(new[] { audio }, files);
+			Assert.AreEqual("retagged audio", File.ReadAllText(audio));
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void GetFilesToUpload_includes_audio_added_beside_the_liberated_file()
+	{
+		var directory = CreateEmptyBooksDirectory();
+		try
+		{
+			var config = ConfiguredForAudiobookshelf();
+			config.Books = directory;
+			AudibleUtilities.AudibleApiStorage.EnsureAccountsSettingsFileExists();
+			var book = LibraryBookWith(LiberatedStatus.Liberated);
+			var audio = Path.Combine(directory, "B0TEST0001.m4b");
+			var extra = Path.Combine(directory, "B0TEST0001-extra.m4b");
+			File.WriteAllText(audio, "original audio");
+			FilePathCache.Insert(book.Book.AudibleProductId, audio);
+			AudibleFileStorage.Audio.Refresh();
+
+			// Simulate a post-processing script adding another chapter file after liberation.
+			File.WriteAllText(extra, "extra audio");
+
+			var files = UploadToAudiobookshelf.Create(config).GetFilesToUpload(book)
+				.Select(p => ((LongPath)p).PathWithoutPrefix).ToArray();
+
+			CollectionAssert.AreEquivalent(new[] { audio, extra }, files);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void GetFilesToUpload_does_not_include_metadata_json()
+	{
+		var directory = CreateEmptyBooksDirectory();
+		try
+		{
+			var config = ConfiguredForAudiobookshelf();
+			config.Books = directory;
+			AudibleUtilities.AudibleApiStorage.EnsureAccountsSettingsFileExists();
+			var book = LibraryBookWith(LiberatedStatus.Liberated);
+			var audio = Path.Combine(directory, "B0TEST0001.m4b");
+			var metadata = Path.Combine(directory, "metadata.json");
+			File.WriteAllText(audio, "audio");
+			File.WriteAllText(metadata, "{}");
+			FilePathCache.Insert(book.Book.AudibleProductId, audio);
+
+			var files = UploadToAudiobookshelf.Create(config).GetFilesToUpload(book)
+				.Select(p => ((LongPath)p).PathWithoutPrefix).ToArray();
+
+			CollectionAssert.AreEqual(new[] { audio }, files);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
 }

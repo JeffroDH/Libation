@@ -202,7 +202,8 @@ public partial class Configuration
 			Optional. After Libation finishes downloading and
 			decrypting a book (including cover art, cue sheet,
 			metadata, and PDF when those are enabled), it runs
-			this script once for that book.
+			this script once for that book, before any
+			Audiobookshelf upload.
 
 			The book's output folder is passed as the first
 			argument. These environment variables are also set:

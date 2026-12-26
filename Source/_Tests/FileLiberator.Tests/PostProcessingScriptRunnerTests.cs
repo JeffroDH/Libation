@@ -249,6 +249,35 @@ public class PostProcessingScriptRunnerTests
 	}
 
 	[TestMethod]
+	public void ResolveBookContext_finds_newly_written_files_without_a_library_refresh()
+	{
+		var libraryBook = LiberatedBook("Fresh Files");
+		var bookDir = WriteBookFiles(libraryBook, writeMetadata: true, refreshListing: false, cacheFiles: false);
+
+		var context = PostProcessingScriptRunner.ResolveBookContext(libraryBook, Configuration.Instance);
+
+		Assert.AreEqual(bookDir, context.BookDir);
+		StringAssert.Contains(context.AudioFile, ".m4b");
+		Assert.IsTrue(File.Exists(context.AudioFile), "audio file should resolve from the destination folder");
+		StringAssert.Contains(context.MetadataFile, ".metadata.json");
+		Assert.IsTrue(File.Exists(context.MetadataFile), "metadata file should resolve from the destination folder");
+		Assert.AreEqual(libraryBook.Book.AudibleProductId, context.Asin);
+	}
+
+	[TestMethod]
+	public void ResolveBookContext_finds_files_recorded_in_the_path_cache_without_a_library_refresh()
+	{
+		var libraryBook = LiberatedBook("Cached Files");
+		var bookDir = WriteBookFiles(libraryBook, writeMetadata: true, refreshListing: false, cacheFiles: true);
+
+		var context = PostProcessingScriptRunner.ResolveBookContext(libraryBook, Configuration.Instance);
+
+		Assert.AreEqual(bookDir, context.BookDir);
+		Assert.IsTrue(File.Exists(context.AudioFile));
+		Assert.IsTrue(File.Exists(context.MetadataFile));
+	}
+
+	[TestMethod]
 	public async Task Script_is_not_run_when_the_book_is_not_liberated()
 	{
 		var libraryBook = MockLibraryBook.CreateBook(title: "Not Liberated", subtitle: "", bookStatus: LiberatedStatus.NotLiberated);
@@ -264,14 +293,18 @@ public class PostProcessingScriptRunnerTests
 	private static LibraryBook LiberatedBook(string title)
 		=> MockLibraryBook.CreateBook(title: title, subtitle: "", bookStatus: LiberatedStatus.Liberated);
 
-	private string WriteBookFiles(LibraryBook libraryBook, bool writeMetadata)
+	private string WriteBookFiles(LibraryBook libraryBook, bool writeMetadata, bool refreshListing = true, bool cacheFiles = false)
 	{
 		var bookDir = AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
 		Directory.CreateDirectory(bookDir);
-		File.WriteAllText(Path.Combine(bookDir, $"book [{libraryBook.Book.AudibleProductId}].m4b"), "audio");
+		var audioPath = Path.Combine(bookDir, $"book [{libraryBook.Book.AudibleProductId}].m4b");
+		File.WriteAllText(audioPath, "audio");
 		if (writeMetadata)
 			File.WriteAllText(Path.Combine(bookDir, $"book [{libraryBook.Book.AudibleProductId}].metadata.json"), "{}");
-		AudibleFileStorage.Audio.Refresh();
+		if (cacheFiles)
+			FilePathCache.Insert(libraryBook.Book.AudibleProductId, audioPath);
+		if (refreshListing)
+			AudibleFileStorage.Audio.Refresh();
 		return bookDir;
 	}
 

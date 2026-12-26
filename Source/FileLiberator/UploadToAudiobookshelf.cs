@@ -302,16 +302,45 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 			or HttpRequestError.InvalidResponse;
 
 	/// <summary>
-	/// Resolves a book's audio files by both the path cache and a live scan of the Books directory.
+	/// Resolves a book's audio files by the path cache, the Books listing, and a scan of the
+	/// folders those files already occupy.
 	/// <para/>
 	/// Must not use <see cref="FilePathCache"/> alone. A book can be liberated - and so pass
 	/// <see cref="Validate"/>, which reads a database status - while having no cache entry at all.
 	/// </summary>
 	internal static List<string> GetAudioFilesOnDisk(string productId)
-		=> AudibleFileStorage.Audio.GetPaths(productId)
-		.Select(p => (string)p)
-		.Where(File.Exists)
-		.ToList();
+	{
+		var audioFiles = AudibleFileStorage.Audio.GetPaths(productId)
+			.Select(p => (string)p)
+			.Where(File.Exists)
+			.ToList();
+
+		// A post-processing script may add another audio file beside the liberated ones. Scan
+		// those book folders directly so the upload sees the new file without a full library rescan.
+		var directories = audioFiles
+			.Select(Path.GetDirectoryName)
+			.Where(d => !string.IsNullOrWhiteSpace(d))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToList();
+
+		foreach (var directory in directories)
+		{
+			if (!Directory.Exists(directory))
+				continue;
+
+			foreach (var path in Directory.EnumerateFiles(directory, "*.*", SearchOption.TopDirectoryOnly))
+			{
+				if (FileTypes.GetFileTypeFromPath(path) != FileType.Audio)
+					continue;
+				if (!Path.GetFileName(path).Contains(productId, StringComparison.OrdinalIgnoreCase))
+					continue;
+				if (!audioFiles.Contains(path, StringComparer.OrdinalIgnoreCase))
+					audioFiles.Add(path);
+			}
+		}
+
+		return audioFiles;
+	}
 
 	/// <summary>
 	/// Composes the final upload payload from one preferred audio format, in deterministic order,
