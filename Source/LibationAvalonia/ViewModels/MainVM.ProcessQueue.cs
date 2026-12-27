@@ -1,6 +1,8 @@
 ﻿using DataLayer;
 using Dinah.Core;
+using FileLiberator;
 using LibationFileManager;
+using LibationUiBase.Forms;
 using LibationUiBase.GridView;
 using ReactiveUI;
 using System;
@@ -34,6 +36,12 @@ partial class MainVM
 	{
 		try
 		{
+			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
+			{
+				await SaveWishlistBookAsync(libraryBooks[0]);
+				return;
+			}
+
 			if (await ProcessQueue.QueueDownloadDecryptAsync(libraryBooks, config))
 				setQueueCollapseState(false);
 			else if (libraryBooks.Count == 1 && libraryBooks[0].Book.AudioExists)
@@ -102,4 +110,18 @@ partial class MainVM
 	}
 
 	public void ToggleQueueHideBtn() => setQueueCollapseState(QueueOpen);
+
+	private static async Task SaveWishlistBookAsync(LibraryBook libraryBook)
+	{
+		try
+		{
+			var directory = await WishlistBookSaver.SaveAsync(libraryBook);
+			await MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Could not save wishlist files for {libraryBook}", libraryBook);
+			await MessageBox.Show($"Could not save wishlist files.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		}
+	}
 }

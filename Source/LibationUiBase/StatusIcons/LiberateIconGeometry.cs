@@ -46,6 +46,11 @@ internal static class LiberateIconGeometry
 	public const string SeriesPlusBar
 		= "M28,53 v-42 a 1,1 0 0 1 1,-1 h6 a 1,1 0 0 1 1,1 v42 a 1,1 0 0 1 -1,1 h-6 a 1,1 0 0 1 -1,-1";
 
+	/// <summary>A bookmark ribbon used for wishlist rows. Natural size 40 x 64.</summary>
+	public const string WishlistBookmark = """
+		M4,0 H36 A4,4 0 0 1 40,4 V64 L20,50 L0,64 V4 A4,4 0 0 1 4,0 Z
+		""";
+
 	/// <summary>A "no entry" sign. Natural size 64 x 64.</summary>
 	public const string BookError
 		= "M32,0 a 32,32 0 0 1 0,64 a 32,32 0 0 1 0,-64 m 0,4 a 28,28 0 0 1 0,56 a 28,28 0 0 1 0,-56 m-21,24 h42 a 1,1 0 0 1 1,1 v6 a 1,1 0 0 1 -1,1 h-42 a 1,1 0 0 1 -1,-1 v-6 a 1,1 0 0 1 1,-1";

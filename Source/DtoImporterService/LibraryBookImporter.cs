@@ -15,15 +15,21 @@ public class LibraryBookImporter : ItemsImporterBase
 	private BookImporter bookImporter { get; }
 
 	private IReadOnlySet<string> incompleteAccountIds { get; }
+	private bool scanWishlist { get; }
 
 	/// <param name="incompleteAccountIds">
 	/// Accounts that could not be read completely. A book may still be available there, so none of their existing
 	/// books are marked absent.
 	/// </param>
-	public LibraryBookImporter(LibationContext context, IReadOnlySet<string> incompleteAccountIds) : base(context)
+	/// <param name="scanWishlist">
+	/// When true, wishlist-only titles missing from this scan are removed. When false, previously imported
+	/// wishlist titles are left alone so an owned-library scan cannot treat them as gone.
+	/// </param>
+	public LibraryBookImporter(LibationContext context, IReadOnlySet<string> incompleteAccountIds, bool scanWishlist = false) : base(context)
 	{
 		bookImporter = new BookImporter(DbContext);
 		this.incompleteAccountIds = incompleteAccountIds;
+		this.scanWishlist = scanWishlist;
 	}
 
 	protected override int DoImport(IEnumerable<ImportItem> importItems)
@@ -74,16 +80,16 @@ public class LibraryBookImporter : ItemsImporterBase
 					existing.SetAccount(item.AccountId);
 				}
 
-				existing.AbsentFromLastScan = isUnavailable(item);
+				existing.AbsentFromLastScan = item.IsWishList ? false : isUnavailable(item);
 			}
 			else
 			{
 				existing = new LibraryBook(
 					bookImporter.Cache[item.DtoItem.ProductId],
-					item.DtoItem.DateAdded,
+					item.DtoItem.DateAdded == default ? DateTime.UtcNow : item.DtoItem.DateAdded,
 					item.AccountId)
 				{
-					AbsentFromLastScan = isUnavailable(item)
+					AbsentFromLastScan = item.IsWishList ? false : isUnavailable(item)
 				};
 
 				try
@@ -98,7 +104,10 @@ public class LibraryBookImporter : ItemsImporterBase
 			}
 
 			existing.SetIncludedUntil(item.DtoItem.GetExpirationDate());
-			existing.SetIsAudiblePlus(item.DtoItem.IsAyce is true);
+			existing.SetIsAudiblePlus(item.IsWishList
+				? item.DtoItem.Plans?.Any(p => p.IsAyce) is true || item.DtoItem.IsAyce is true
+				: item.DtoItem.IsAyce is true);
+			existing.IsWishList = item.IsWishList;
 		}
 
 		var completelyScannedAccounts = importItems.Select(i => i.AccountId).Except(incompleteAccountIds).ToHashSet();
@@ -112,14 +121,32 @@ public class LibraryBookImporter : ItemsImporterBase
 			//LibraryBooks as absent.
 			//Find LibraryBooks which have a Book but weren't found in the import, and mark them as absent.
 			foreach (var absentBook in allInCompletelyScannedAccounts.Where(lb => lb.Book?.AudibleProductId is not string asin || !uniqueImportItems.ContainsKey(asin)))
+			{
+				if (absentBook.IsWishList)
+				{
+					if (scanWishlist)
+						removeWishlistBook(absentBook);
+					continue;
+				}
+
 				absentBook.AbsentFromLastScan = true;
+			}
 		}
 		else
 		{
 			//If an existing Book wasn't found in the import, the owning LibraryBook's Book will be null.
 			//Only change AbsentFromLastScan for LibraryBooks of accounts that were completely scanned.
 			foreach (var nullBook in allInCompletelyScannedAccounts.Where(lb => lb.Book is null && lb.Account.In(completelyScannedAccounts)))
+			{
+				if (nullBook.IsWishList)
+				{
+					if (scanWishlist)
+						removeWishlistBook(nullBook);
+					continue;
+				}
+
 				nullBook.AbsentFromLastScan = true;
+			}
 		}
 
 		return qtyNew;
@@ -154,4 +181,11 @@ public class LibraryBookImporter : ItemsImporterBase
 	private static bool isPlusTitleUnavailable(ImportItem item)
 		=> item.DtoItem.ContentType is null
 		|| (item.DtoItem.IsAyce is true && item.DtoItem.Plans?.Any(p => p.IsAyce) is not true);
+
+	private void removeWishlistBook(LibraryBook libraryBook)
+	{
+		if (libraryBook.Book is Book book)
+			DbContext.Books.Remove(book);
+		DbContext.LibraryBooks.Remove(libraryBook);
+	}
 }

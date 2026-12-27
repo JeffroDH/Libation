@@ -31,7 +31,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 	/// <inheritdoc/>
 	public DownloadOptions.LicenseInfo? ObtainedLicense { get; private set; }
 
-	public override bool Validate(LibraryBook libraryBook) => !libraryBook.Book.AudioExists;
+	public override bool Validate(LibraryBook libraryBook) => !libraryBook.IsWishList && !libraryBook.Book.AudioExists;
 	protected override bool RecordsAttemptFailures => true;
 
 	public override async Task CancelAsync()

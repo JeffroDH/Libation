@@ -294,6 +294,14 @@ public abstract class ProcessableOptionsBase : OptionsBase
 
 			config?.Invoke(libraryBook);
 
+			if (libraryBook.IsWishList)
+			{
+				var skipMessage = $"Skipping wishlist title [{libraryBook.Book.AudibleProductId}]. Wishlist titles are not liberated.";
+				Console.WriteLine(skipMessage);
+				Serilog.Log.Logger.Information(skipMessage);
+				return true;
+			}
+
 			var accountKey = AccountKey(libraryBook);
 			if (unauthenticatedAccountKeys.Contains(accountKey))
 				return true;

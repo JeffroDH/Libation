@@ -497,8 +497,9 @@ public partial class ProductsDisplay : UserControl
 
 	private void productsGrid_LiberateClicked(LibraryBookEntry liveGridEntry)
 	{
-		if (liveGridEntry.LibraryBook.Book.UserDefinedItem.BookStatus is not LiberatedStatus.Error
-			&& liveGridEntry.Liberate?.IsUnavailable is false)
+		if (liveGridEntry.LibraryBook.IsWishList
+			|| (liveGridEntry.LibraryBook.Book.UserDefinedItem.BookStatus is not LiberatedStatus.Error
+				&& liveGridEntry.Liberate?.IsUnavailable is false))
 			LiberateClicked?.Invoke(this, [liveGridEntry.LibraryBook], Configuration.Instance);
 	}
 

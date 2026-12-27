@@ -378,6 +378,16 @@ public class ProcessQueueViewModel : ReactiveObject
 		{
 			var item = libraryBooks[0];
 
+			if (item.IsWishList)
+			{
+				Serilog.Log.Logger.Warning("Download not queued: {libraryBook} is a wishlist title.", item.LogFriendly());
+				await MessageBoxBase.Show(
+					"This title is on your Audible wishlist and is not in your library.\n\nClick the wishlist button to save its folder, metadata, cover, and sample.",
+					"Wishlist title",
+					MessageBoxButtons.OK,
+					MessageBoxIcon.Information);
+				return false;
+			}
 			if (item.AbsentFromLastScan)
 			{
 				Serilog.Log.Logger.Warning("Download not queued: {libraryBook} is absent from the last library scan.", item.LogFriendly());

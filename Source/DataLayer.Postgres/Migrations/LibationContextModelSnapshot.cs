@@ -299,6 +299,9 @@ namespace DataLayer.Postgres.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsWishList")
+                        .HasColumnType("boolean");
+
                     b.HasKey("BookId");
 
                     b.ToTable("LibraryBooks");

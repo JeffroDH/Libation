@@ -34,6 +34,8 @@ namespace LibationWinForms.Dialogs
 			cancelBtn = new System.Windows.Forms.Button();
 			importEpisodesCb = new System.Windows.Forms.CheckBox();
 			downloadEpisodesCb = new System.Windows.Forms.CheckBox();
+			scanWishlistCb = new System.Windows.Forms.CheckBox();
+			autoAddPlusWishlistBooksCb = new System.Windows.Forms.CheckBox();
 			badBookGb = new System.Windows.Forms.GroupBox();
 			badBookIgnoreRb = new System.Windows.Forms.RadioButton();
 			badBookRetryRb = new System.Windows.Forms.RadioButton();
@@ -849,6 +851,8 @@ namespace LibationWinForms.Dialogs
 			tab2ImportLibrary.Controls.Add(autoScanCb);
 			tab2ImportLibrary.Controls.Add(showImportedStatsCb);
 			tab2ImportLibrary.Controls.Add(showRemoveToTrashNoticeCb);
+			tab2ImportLibrary.Controls.Add(scanWishlistCb);
+			tab2ImportLibrary.Controls.Add(autoAddPlusWishlistBooksCb);
 			tab2ImportLibrary.Controls.Add(useWebViewCb);
 			tab2ImportLibrary.Controls.Add(importEpisodesCb);
 			tab2ImportLibrary.Controls.Add(downloadEpisodesCb);
@@ -908,6 +912,26 @@ namespace LibationWinForms.Dialogs
 			showRemoveToTrashNoticeCb.TabIndex = 10;
 			showRemoveToTrashNoticeCb.Text = "[show remove to trash notice desc]";
 			showRemoveToTrashNoticeCb.UseVisualStyleBackColor = true;
+			//
+			// scanWishlistCb
+			//
+			scanWishlistCb.AutoSize = true;
+			scanWishlistCb.Location = new System.Drawing.Point(6, 257);
+			scanWishlistCb.Name = "scanWishlistCb";
+			scanWishlistCb.Size = new System.Drawing.Size(250, 19);
+			scanWishlistCb.TabIndex = 11;
+			scanWishlistCb.Text = "[scan wishlist desc]";
+			scanWishlistCb.UseVisualStyleBackColor = true;
+			//
+			// autoAddPlusWishlistBooksCb
+			//
+			autoAddPlusWishlistBooksCb.AutoSize = true;
+			autoAddPlusWishlistBooksCb.Location = new System.Drawing.Point(6, 282);
+			autoAddPlusWishlistBooksCb.Name = "autoAddPlusWishlistBooksCb";
+			autoAddPlusWishlistBooksCb.Size = new System.Drawing.Size(320, 19);
+			autoAddPlusWishlistBooksCb.TabIndex = 12;
+			autoAddPlusWishlistBooksCb.Text = "[auto add plus wishlist books desc]";
+			autoAddPlusWishlistBooksCb.UseVisualStyleBackColor = true;
 			// 
 			// useWebViewCb
 			// 
@@ -2116,6 +2140,8 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.ComboBox themeCb;
 		private System.Windows.Forms.Label themeLbl;
 		private System.Windows.Forms.CheckBox importPlusTitlesCb;
+		private System.Windows.Forms.CheckBox scanWishlistCb;
+		private System.Windows.Forms.CheckBox autoAddPlusWishlistBooksCb;
 		private System.Windows.Forms.Label minFileDurationLbl;
 		private System.Windows.Forms.NumericUpDown minFileDurationNud;
 		private System.Windows.Forms.Label maxFileDurationLbl;

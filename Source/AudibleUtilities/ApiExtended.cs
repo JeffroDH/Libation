@@ -8,6 +8,7 @@ using Polly.Retry;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using System.Threading.Channels;
 
 namespace AudibleUtilities;
@@ -27,6 +28,13 @@ public class ApiExtended
 	internal static void OnAccountReRegistered(Account account) => AccountReRegistered?.Invoke(account);
 	public Api Api { get; private set; }
 	public Account Account { get; private set; }
+
+	/// <summary>
+	/// Every ASIN returned by the most recent library scan, including titles later filtered out of the import
+	/// (for example Audible Plus titles when <see cref="Configuration.ImportPlusTitles"/> is off). Wishlist
+	/// import uses this so <c>/1.0/library</c> always wins over <c>/1.0/wishlist</c>.
+	/// </summary>
+	public IReadOnlySet<string> LibraryAsinsFromLastScan { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
 	private const int MaxConcurrency = 10;
 	private const int BatchSize = 50;
@@ -357,6 +365,7 @@ public class ApiExtended
 		var importPlusTitles = Configuration.Instance.ImportPlusTitles;
 
 		var items = new List<Item>();
+		var libraryAsins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 		var libraryItemCount = 0;
 		var episodeItemsExcluded = 0;
 		var plusTitlesExcluded = 0;
@@ -372,6 +381,11 @@ public class ApiExtended
 		await foreach (var itemsBatch in Api.GetLibraryItemsPagesAsync(libraryOptions, BatchSize, semaphore))
 		{
 			libraryItemCount += itemsBatch.Length;
+			foreach (var item in itemsBatch)
+			{
+				if (item.Asin is string asin)
+					libraryAsins.Add(asin);
+			}
 
 			if (importEpisodes)
 			{
@@ -429,6 +443,12 @@ public class ApiExtended
 
 		Serilog.Log.Logger.Debug("Begin indexing series episodes");
 		items.AddRange(allEps);
+		foreach (var item in allEps)
+		{
+			if (item.Asin is string asin)
+				libraryAsins.Add(asin);
+		}
+		LibraryAsinsFromLastScan = libraryAsins;
 
 		//Name the casualties: an unlinked episode silently vanishes from the library, and without this
 		//there is nothing in the log to explain why.
@@ -731,4 +751,44 @@ public class ApiExtended
 			|| IsPlausibleSeriesOrder(n);
 	}
 	#endregion
+
+	/// <summary>
+	/// Wishlist ASINs from <c>/1.0/wishlist</c>. Response groups are <see cref="WishListOptions.ResponseGroupOptions.None"/>
+	/// because catalog hydration supplies the full <see cref="Item"/> DTOs.
+	/// </summary>
+	public async Task<List<string>> GetWishlistAsinsAsync()
+	{
+		using var semaphore = new SemaphoreSlim(MaxConcurrency);
+		var products = await Api.GetWishListProductsAsync(
+			new WishListOptions
+			{
+				PageNumber = 0,
+				NumberOfResultPerPage = BatchSize,
+				ResponseGroups = WishListOptions.ResponseGroupOptions.None
+			},
+			numItemsPerRequest: BatchSize,
+			semaphore);
+
+		return products
+			.Select(p => p.Asin)
+			.OfType<string>()
+			.Where(a => !string.IsNullOrWhiteSpace(a))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToList();
+	}
+
+	/// <summary>Hydrate catalog products in batches, matching the series view.</summary>
+	public async Task<List<Item>> GetCatalogProductsAsync(IEnumerable<string> asins)
+	{
+		var asinList = asins.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+		if (asinList.Count == 0)
+			return [];
+
+		using var semaphore = new SemaphoreSlim(MaxConcurrency);
+		return await Api.GetCatalogProductsAsync(
+			asinList,
+			CatalogOptions.ResponseGroupOptions.ALL_OPTIONS,
+			BatchSize,
+			semaphore);
+	}
 }

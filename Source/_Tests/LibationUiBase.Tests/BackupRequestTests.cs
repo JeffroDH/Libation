@@ -30,6 +30,17 @@ public class BackupRequestTests
 	}
 
 	[TestMethod]
+	public void wishlist_titles_are_not_queueable()
+	{
+		var wishlist = LibraryBook("WISH");
+		wishlist.IsWishList = true;
+
+		var request = BackupRequest.Create([wishlist, LibraryBook("NEW")]);
+
+		CollectionAssert.AreEqual(new[] { "NEW" }, request.Queueable.Select(lb => lb.Book.AudibleProductId).ToList());
+	}
+
+	[TestMethod]
 	public void books_that_need_downloading_are_queueable()
 	{
 		var request = BackupRequest.Create([

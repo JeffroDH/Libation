@@ -72,12 +72,14 @@ public static class LibraryCommands
 				logTime($"post {nameof(scanAccountsAsync)} all");
 				throwIfAny(scan.Errors);
 
-				var libraryItems = scan.Items;
+				var libraryItems = scan.Items.Where(i => !i.IsWishList).ToList();
 				var totalCount = libraryItems.Count;
 				Log.Logger.Information($"GetAllLibraryItems: Total count {totalCount}");
 
 				using var persister = AudibleApiStorage.GetAccountsSettingsPersister();
-				var existing = GetBooksCoveredByScan(existingLibrary ?? [], accounts, persister.AccountsSettings.GetAll());
+				var existing = GetBooksCoveredByScan(existingLibrary ?? [], accounts, persister.AccountsSettings.GetAll())
+					.Where(b => !b.IsWishList)
+					.ToList();
 
 				EnsureScanCanIdentifyInactiveBooks(totalCount, existing.Count, scan.FailedAccounts);
 
@@ -355,6 +357,7 @@ public static class LibraryCommands
 			}
 			book.SetIncludedUntil(importItem.DtoItem.GetExpirationDate());
 			book.SetIsAudiblePlus(importItem.DtoItem.IsAyce is true);
+			book.IsWishList = false;
 		});
 	}
 
@@ -537,7 +540,12 @@ public static class LibraryCommands
 
 			await logDtoItemsAsync(dtoItems);
 
-			return dtoItems.Select(d => new ImportItem(d, account.AccountId, locale.Name)).ToList();
+			if (!Configuration.Instance.ScanWishlist)
+				return dtoItems.Select(d => new ImportItem(d, account.AccountId, locale.Name)).ToList();
+
+			var wishlist = await WishlistScan.MergeAsync(apiExtended, dtoItems, Configuration.Instance.AutoAddPlusWishlistBooks);
+			await logDtoItemsAsync(wishlist.OwnedItems.Concat(wishlist.WishlistOnlyItems));
+			return WishlistScan.ToImportItems(wishlist.OwnedItems, wishlist.WishlistOnlyItems, account.AccountId, locale.Name);
 		}
 		catch (ImportValidationException ex)
 		{
@@ -579,7 +587,7 @@ public static class LibraryCommands
 
 		DoDbSizeChangeOperation(ctx =>
 	{
-		var libraryBookImporter = new LibraryBookImporter(ctx, incompleteAccountIds);
+		var libraryBookImporter = new LibraryBookImporter(ctx, incompleteAccountIds, Configuration.Instance.ScanWishlist);
 		newCount = libraryBookImporter.Import(importItems);
 		logTime("importIntoDbAsync -- post Import()");
 	});
@@ -982,10 +990,12 @@ public static class LibraryCommands
 			? DbContexts.GetBackupStates()
 			: libraryBooks
 				.WithoutParents()
-				.Select(lb => new LibraryBookQueries.BackupState(lb.Book.AudibleProductId, lb.AbsentFromLastScan, lb.Book.UserDefinedItem.BookStatus, Pdf_Status(lb.Book), lb.Book.HasPdf))
+				.Where(lb => !lb.IsWishList)
+				.Select(lb => new LibraryBookQueries.BackupState(lb.Book.AudibleProductId, lb.AbsentFromLastScan, lb.Book.UserDefinedItem.BookStatus, Pdf_Status(lb.Book), lb.Book.HasPdf, lb.IsWishList))
 				.ToList();
 
 		var results = states
+			.Where(s => !s.IsWishList)
 			.AsParallel()
 			.Select(s => new { absent = s.AbsentFromLastScan, status = Liberated_Status(s.AudibleProductId, s.BookStatus) })
 			.ToList();
@@ -999,7 +1009,7 @@ public static class LibraryCommands
 		Log.Logger.Information("Book counts for {RequestedBy}. {@DebugInfo}", requestedBy, new { total = results.Count, booksFullyBackedUp, booksDownloadedOnly, booksNoProgress, booksError, booksUnavailable });
 
 		var pdfResults = states
-			.Where(s => s.HasPdf)
+			.Where(s => s.HasPdf && !s.IsWishList)
 			.Select(s => new { absent = s.AbsentFromLastScan, status = s.PdfStatus })
 			.ToList();
 

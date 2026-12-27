@@ -122,6 +122,12 @@ public class LiberateOptions : ProcessableOptionsBase
 			return;
 		}
 
+		if (libraryBook.IsWishList)
+		{
+			Console.Error.WriteLine($"Skipping wishlist title [{asin}]. Wishlist titles are not liberated.");
+			return;
+		}
+
 		PrepareBookForLiberate(libraryBook, isTargetedRun: true);
 
 		var processable = GetProcessable(licenseInfo);

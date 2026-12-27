@@ -16,6 +16,7 @@ public class LibraryBook
 
 	public DateTime? IncludedUntil { get; private set; }
 	public bool IsAudiblePlus { get; set; }
+	public bool IsWishList { get; set; }
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring as nullable.
 	private LibraryBook() { }
 #pragma warning restore CS8618

@@ -61,6 +61,7 @@ Some of what you type is read as a field rather than as the words themselves, be
 A word that is also a search field means the field. Typing `absent` finds the books Audible no longer lists, not books with "absent" in the title, and the same goes for `podcast`, `finished`, `spatial` and the rest. The [?] button lists every one of them, which is the quickest way to check whether a word you want to search for is also a keyword.
 
 - `absent` - books missing from your last scan
+- `IsWishList` - titles imported from your Audible wishlist
 - `title:absent` - books with "absent" in the title
 - `title:absent AND -absent` - the word, on books that are still listed
 

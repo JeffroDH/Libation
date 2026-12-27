@@ -13,7 +13,9 @@ public enum LiberateIconKind
 	/// <summary>A series row which can be collapsed.</summary>
 	SeriesExpanded,
 	/// <summary>A book whose download errored.</summary>
-	Error
+	Error,
+	/// <summary>A title imported from the Audible wishlist.</summary>
+	Wishlist
 }
 
 /// <summary>Which of the stoplight's three lamps is lit.</summary>
@@ -45,6 +47,9 @@ public readonly record struct LiberateIconDescriptor(LiberateIconKind Kind, Stop
 	public static LiberateIconDescriptor ForError(bool isDark)
 		=> new(LiberateIconKind.Error, default, default, default, isDark);
 
+	public static LiberateIconDescriptor ForWishlist(bool isPlus, bool isDark)
+		=> new(LiberateIconKind.Wishlist, default, default, isPlus, isDark);
+
 	/// <summary>Every icon the Liberate column can display.</summary>
 	public static IEnumerable<LiberateIconDescriptor> All()
 	{
@@ -58,6 +63,8 @@ public readonly record struct LiberateIconDescriptor(LiberateIconKind Kind, Stop
 			yield return ForSeries(expanded: false, isDark);
 			yield return ForSeries(expanded: true, isDark);
 			yield return ForError(isDark);
+			yield return ForWishlist(isPlus: false, isDark);
+			yield return ForWishlist(isPlus: true, isDark);
 		}
 	}
 }

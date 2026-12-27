@@ -440,6 +440,12 @@ public partial class Configuration
 	[Description("Import Audible Plus books (books you do not own)? When unchecked, Audible Plus books will not be imported into Libation.")]
 	public bool ImportPlusTitles { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 
+	[Description("Scan Audible wishlist? When checked, wishlist titles are imported into Libation and can be filtered with IsWishList.")]
+	public bool ScanWishlist { get => GetNonString(defaultValue: false); set => SetNonString(value); }
+
+	[Description("Automatically add Audible Plus wishlist books to your library? Requires Scan Audible wishlist. Titles that cannot be added stay on the wishlist.")]
+	public bool AutoAddPlusWishlistBooks { get => GetNonString(defaultValue: false); set => SetNonString(value); }
+
 	[Description("Download episodes? (eg: podcasts). When unchecked, episodes already in Libation will not be downloaded.")]
 	public bool DownloadEpisodes { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 

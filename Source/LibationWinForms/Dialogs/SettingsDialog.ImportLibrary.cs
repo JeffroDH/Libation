@@ -17,6 +17,8 @@ public partial class SettingsDialog
 		this.importEpisodesCb.Text = desc(nameof(config.ImportEpisodes));
 		this.importPlusTitlesCb.Text = desc(nameof(config.ImportPlusTitles));
 		toolTip.SetToolTip(importPlusTitlesCb, Configuration.ImportPlusTitlesToolTip);
+		this.scanWishlistCb.Text = desc(nameof(config.ScanWishlist));
+		this.autoAddPlusWishlistBooksCb.Text = desc(nameof(config.AutoAddPlusWishlistBooks));
 		this.downloadEpisodesCb.Text = desc(nameof(config.DownloadEpisodes));
 		this.autoDownloadEpisodesCb.Text = desc(nameof(config.AutoDownloadEpisodes));
 
@@ -26,6 +28,8 @@ public partial class SettingsDialog
 		useWebViewCb.Checked = config.UseWebView;
 		importEpisodesCb.Checked = config.ImportEpisodes;
 		importPlusTitlesCb.Checked = config.ImportPlusTitles;
+		scanWishlistCb.Checked = config.ScanWishlist;
+		autoAddPlusWishlistBooksCb.Checked = config.AutoAddPlusWishlistBooks;
 		downloadEpisodesCb.Checked = config.DownloadEpisodes;
 		autoDownloadEpisodesCb.Checked = config.AutoDownloadEpisodes;
 	}
@@ -36,6 +40,8 @@ public partial class SettingsDialog
 		config.ShowRemoveToTrashNotice = showRemoveToTrashNoticeCb.Checked;
 		config.ImportEpisodes = importEpisodesCb.Checked;
 		config.ImportPlusTitles = importPlusTitlesCb.Checked;
+		config.ScanWishlist = scanWishlistCb.Checked;
+		config.AutoAddPlusWishlistBooks = autoAddPlusWishlistBooksCb.Checked;
 		config.DownloadEpisodes = downloadEpisodesCb.Checked;
 		config.AutoDownloadEpisodes = autoDownloadEpisodesCb.Checked;
 		config.UseWebView = useWebViewCb.Checked;

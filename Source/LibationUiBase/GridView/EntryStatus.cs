@@ -63,6 +63,7 @@ public class EntryStatus : ReactiveObject, IComparable
 	private LiberatedStatus bookStatus;
 	private readonly bool isAbsent;
 	private readonly bool isAudiblePlus;
+	private readonly bool isWishList;
 	private static readonly Dictionary<LiberateIconDescriptor, object?> iconCache = [];
 
 	internal EntryStatus(LibraryBook libraryBook)
@@ -70,6 +71,7 @@ public class EntryStatus : ReactiveObject, IComparable
 		Book = ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook)).Book;
 		isAbsent = libraryBook.AbsentFromLastScan is true;
 		isAudiblePlus = libraryBook.IsAudiblePlus;
+		isWishList = libraryBook.IsWishList;
 		IsEpisode = Book.ContentType is ContentType.Episode;
 		IsSeries = Book.ContentType is ContentType.Parent;
 	}
@@ -110,6 +112,9 @@ public class EntryStatus : ReactiveObject, IComparable
 		if (IsSeries)
 			return LiberateIconDescriptor.ForSeries(Expanded, isDark);
 
+		if (isWishList)
+			return LiberateIconDescriptor.ForWishlist(isAudiblePlus, isDark);
+
 		if (BookStatus == LiberatedStatus.Error)
 			return LiberateIconDescriptor.ForError(isDark);
 
@@ -137,6 +142,11 @@ public class EntryStatus : ReactiveObject, IComparable
 	{
 		if (IsSeries)
 			return Expanded ? "Click to Collapse" : "Click to Expand";
+
+		if (isWishList)
+			return isAudiblePlus
+				? "Wishlist (Plus)\r\nClick to save metadata, cover, and sample,\r\nand add this title to your Audible library"
+				: "Wishlist\r\nClick to save metadata, cover, and sample";
 
 		if (IsUnavailable)
 			return "This book cannot be downloaded\nbecause it wasn't found during\nthe most recent library scan";

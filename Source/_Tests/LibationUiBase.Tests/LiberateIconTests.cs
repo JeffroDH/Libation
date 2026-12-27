@@ -25,9 +25,10 @@ public class LiberateIconTests
 	{
 		var all = LiberateIconDescriptor.All().ToList();
 
-		Assert.AreEqual(42, all.Count);
-		Assert.AreEqual(42, all.Distinct().Count());
+		Assert.AreEqual(46, all.Count);
+		Assert.AreEqual(46, all.Distinct().Count());
 		Assert.AreEqual(36, all.Count(d => d.Kind is LiberateIconKind.Book));
+		Assert.AreEqual(4, all.Count(d => d.Kind is LiberateIconKind.Wishlist));
 	}
 
 	[TestMethod]

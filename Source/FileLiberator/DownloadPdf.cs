@@ -37,7 +37,8 @@ public class DownloadPdf : Processable, IProcessable<DownloadPdf>, ILicensedDown
 	/// <c>AudioExists</c>.
 	/// </summary>
 	public override bool Validate(LibraryBook libraryBook)
-		=> !string.IsNullOrWhiteSpace(getdownloadUrl(libraryBook))
+		=> !libraryBook.IsWishList
+		&& !string.IsNullOrWhiteSpace(getdownloadUrl(libraryBook))
 		&& libraryBook.Book.UserDefinedItem.PdfStatus is LiberatedStatus.NotLiberated;
 
 	public override async Task<StatusHandler> ProcessAsync(LibraryBook libraryBook)

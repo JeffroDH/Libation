@@ -1,5 +1,6 @@
 ﻿using DataLayer;
 using Dinah.Core;
+using FileLiberator;
 using LibationFileManager;
 using LibationUiBase.GridView;
 using LibationWinForms.ProcessQueue;
@@ -27,6 +28,12 @@ public partial class Form1
 	{
 		try
 		{
+			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
+			{
+				await SaveWishlistBookAsync(libraryBooks[0]);
+				return;
+			}
+
 			if (await processBookQueue1.ViewModel.QueueDownloadDecryptAsync(libraryBooks, config))
 				SetQueueCollapseState(false);
 			else if (libraryBooks.Count == 1 && libraryBooks[0].Book.AudioExists)
@@ -156,6 +163,20 @@ public partial class Form1
 			int deltax = filterBtn.Margin.Right + toggleQueueHideBtn.Width + toggleQueueHideBtn.Margin.Left;
 			filterBtn.Location = new System.Drawing.Point(filterBtn.Location.X - deltax, filterBtn.Location.Y);
 			filterSearchTb.Location = new System.Drawing.Point(filterSearchTb.Location.X - deltax, filterSearchTb.Location.Y);
+		}
+	}
+
+	private static async Task SaveWishlistBookAsync(LibraryBook libraryBook)
+	{
+		try
+		{
+			var directory = await WishlistBookSaver.SaveAsync(libraryBook);
+			MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Could not save wishlist files for {libraryBook}", libraryBook);
+			MessageBox.Show($"Could not save wishlist files.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 	}
 }

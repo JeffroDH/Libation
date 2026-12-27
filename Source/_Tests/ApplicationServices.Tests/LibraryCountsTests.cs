@@ -35,7 +35,7 @@ public class LibraryCountsTests
 		catch (IOException) { }
 	}
 
-	private static LibraryBook NewBook(string id, LiberatedStatus status, LiberatedStatus? pdf = null, bool absent = false, bool deleted = false, ContentType type = ContentType.Product)
+	private static LibraryBook NewBook(string id, LiberatedStatus status, LiberatedStatus? pdf = null, bool absent = false, bool deleted = false, ContentType type = ContentType.Product, bool wishlist = false)
 	{
 		var book = new Book(new AudibleProductId(id), id, "", "", 600, type, [new Contributor(id + " author")], [new Contributor(id + " narrator")], "us");
 		book.UserDefinedItem.BookStatus = status;
@@ -44,7 +44,7 @@ public class LibraryCountsTests
 			book.SetSupplementDownloadUrl($"https://example.com/{id}.pdf");
 			book.UserDefinedItem.PdfStatus = pdf;
 		}
-		return new LibraryBook(book, new DateTime(2026, 8, 15), "account") { AbsentFromLastScan = absent, IsDeleted = deleted };
+		return new LibraryBook(book, new DateTime(2026, 8, 15), "account") { AbsentFromLastScan = absent, IsDeleted = deleted, IsWishList = wishlist };
 	}
 
 	[TestMethod]
@@ -60,7 +60,8 @@ public class LibraryCountsTests
 				NewBook("B0NEWABSENT", LiberatedStatus.NotLiberated, pdf: LiberatedStatus.NotLiberated, absent: true),
 				NewBook("B0ERROR", LiberatedStatus.Error, pdf: LiberatedStatus.Error),
 				NewBook("B0TRASH", LiberatedStatus.NotLiberated, pdf: LiberatedStatus.NotLiberated, deleted: true),
-				NewBook("B0PODCAST", LiberatedStatus.NotLiberated, pdf: LiberatedStatus.NotLiberated, type: ContentType.Parent));
+				NewBook("B0PODCAST", LiberatedStatus.NotLiberated, pdf: LiberatedStatus.NotLiberated, type: ContentType.Parent),
+				NewBook("B0WISHLIST", LiberatedStatus.NotLiberated, pdf: LiberatedStatus.NotLiberated, wishlist: true));
 			context.SaveChanges();
 		}
 
@@ -71,6 +72,6 @@ public class LibraryCountsTests
 		Assert.AreEqual(new LibraryCommands.LibraryStats(
 			booksFullyBackedUp: 2, booksDownloadedOnly: 0, booksNoProgress: 2, booksError: 1, booksUnavailable: 1,
 			pdfsDownloaded: 1, pdfsNotDownloaded: 1, pdfsUnavailable: 2, CountedBooks: null), fromDatabase);
-		Assert.AreEqual(6, fromDatabase.GetLibraryBooks().Count());
+		Assert.AreEqual(7, fromDatabase.GetLibraryBooks().Count());
 	}
 }

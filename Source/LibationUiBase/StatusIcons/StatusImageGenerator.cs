@@ -71,6 +71,14 @@ public static class StatusImageGenerator
 				return (layers, size);
 			}
 
+			case LiberateIconKind.Wishlist:
+			{
+				var bookmark = ParsePath(LiberateIconGeometry.WishlistBookmark);
+				var size = MoveToOrigin(bookmark);
+				layers.Add((bookmark, descriptor.IsPlus ? palette.PlusBadge : palette.IconFill));
+				return (layers, size);
+			}
+
 			case LiberateIconKind.SeriesCollapsed:
 			case LiberateIconKind.SeriesExpanded:
 			{

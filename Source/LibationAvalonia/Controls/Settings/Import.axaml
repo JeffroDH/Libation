@@ -40,6 +40,14 @@
 			<TextBlock Text="{Binding ImportPlusTitlesText}" />
 		</CheckBox>
 
+		<CheckBox IsChecked="{Binding ScanWishlist, Mode=TwoWay}">
+			<TextBlock Text="{Binding ScanWishlistText}" />
+		</CheckBox>
+
+		<CheckBox IsChecked="{Binding AutoAddPlusWishlistBooks, Mode=TwoWay}">
+			<TextBlock Text="{Binding AutoAddPlusWishlistBooksText}" />
+		</CheckBox>
+
 		<CheckBox IsChecked="{Binding DownloadEpisodes, Mode=TwoWay}">
 			<TextBlock Text="{Binding DownloadEpisodesText}" />
 		</CheckBox>
