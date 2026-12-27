@@ -5,6 +5,8 @@ using Dinah.Core;
 using Dinah.Core.IO;
 using FileManager;
 using LibationFileManager;
+using Mpeg4Lib;
+using Mpeg4Lib.ID3;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
@@ -23,6 +25,7 @@ namespace FileLiberator;
 public static class WishlistBookSaver
 {
 	public const string SavedMarkerFileName = ".wishlist-saved";
+	public const string PreviewTitlePrefix = "Preview: ";
 
 	private static readonly HttpClient SampleClient = new();
 
@@ -158,6 +161,7 @@ public static class WishlistBookSaver
 			returnFirstExisting: Configuration.Instance.OverwriteExisting);
 
 		cancellationToken.ThrowIfCancellationRequested();
+		ApplyPreviewTitle(sourceJson);
 		AtomicFileWriter.WriteAllText(metadataPath, sourceJson.ToString());
 	}
 
@@ -205,11 +209,137 @@ public static class WishlistBookSaver
 			response.EnsureSuccessStatusCode();
 			var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
 			FileUtility.WriteAllBytesAtomic(samplePath, bytes);
+			TagPreviewAudio(samplePath, libraryBook.Book.Title);
 		}
 		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
 			Serilog.Log.Logger.Warning(ex, "Could not download the sample for wishlist title {@Book}.", libraryBook.LogFriendly());
 		}
+	}
+
+	/// <summary>
+	/// Prefix a title for Audiobookshelf without changing the library database title.
+	/// </summary>
+	internal static string PreviewTitle(string? title)
+	{
+		title ??= "";
+		return title.StartsWith(PreviewTitlePrefix, StringComparison.OrdinalIgnoreCase)
+			? title
+			: PreviewTitlePrefix + title;
+	}
+
+	internal static void ApplyPreviewTitle(JObject metadata)
+	{
+		foreach (var name in new[] { "title", "Title" })
+		{
+			if (metadata[name]?.Type == JTokenType.String)
+				metadata[name] = PreviewTitle(metadata.Value<string>(name));
+		}
+	}
+
+	internal static void StripPreviewTitle(JObject metadata)
+	{
+		foreach (var name in new[] { "title", "Title" })
+		{
+			if (metadata[name]?.Type != JTokenType.String)
+				continue;
+
+			var title = metadata.Value<string>(name) ?? "";
+			if (title.StartsWith(PreviewTitlePrefix, StringComparison.OrdinalIgnoreCase))
+				metadata[name] = title[PreviewTitlePrefix.Length..];
+		}
+	}
+
+	internal static void TagPreviewAudio(string audioPath, string? bookTitle)
+	{
+		if (!File.Exists(audioPath))
+			return;
+
+		var previewTitle = PreviewTitle(bookTitle);
+		var extension = Path.GetExtension(audioPath);
+
+		try
+		{
+			if (extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase))
+				TagMp3(audioPath, previewTitle);
+			else if (extension.Equals(".m4b", StringComparison.OrdinalIgnoreCase)
+				|| extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase)
+				|| extension.Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+				TagMp4(audioPath, previewTitle);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Warning(ex, "Could not write the preview title tag to {AudioPath}.", audioPath);
+		}
+	}
+
+	/// <summary>
+	/// After a full audiobook download, remove leftover wishlist preview files and strip any
+	/// <c>Preview:</c> title left in metadata so Audiobookshelf sees the real book.
+	/// </summary>
+	public static void CleanupPreviewArtifacts(LibraryBook libraryBook, string? destinationDir = null)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		destinationDir ??= GetSavedDirectory(libraryBook);
+		if (string.IsNullOrWhiteSpace(destinationDir) || !Directory.Exists(destinationDir))
+			return;
+
+		foreach (var sample in Directory.EnumerateFiles(destinationDir, "*.sample.*"))
+			FileUtility.SaferDelete(sample);
+
+		var marker = Path.Combine(destinationDir, SavedMarkerFileName);
+		if (File.Exists(marker))
+			FileUtility.SaferDelete(marker);
+
+		foreach (var metadataPath in Directory.EnumerateFiles(destinationDir, "*.metadata.json"))
+		{
+			try
+			{
+				var metadata = JObject.Parse(File.ReadAllText(metadataPath));
+				StripPreviewTitle(metadata);
+				AtomicFileWriter.WriteAllText(metadataPath, metadata.ToString());
+			}
+			catch (Exception ex)
+			{
+				Serilog.Log.Logger.Warning(ex, "Could not strip the preview title from {MetadataPath}.", metadataPath);
+			}
+		}
+	}
+
+	private static void TagMp3(string audioPath, string previewTitle)
+	{
+		Id3Tag? tag;
+		using (var read = File.OpenRead(audioPath))
+			tag = Id3Tag.Create(read);
+
+		if (tag is null)
+		{
+			var audio = File.ReadAllBytes(audioPath);
+			var header = new byte[] { (byte)'I', (byte)'D', (byte)'3', 3, 0, 0, 0, 0, 0, 0 };
+			File.WriteAllBytes(audioPath, [.. header, .. audio]);
+			using var created = File.OpenRead(audioPath);
+			tag = Id3Tag.Create(created);
+		}
+
+		if (tag is null)
+			return;
+
+		var titleFrame = tag.Children.OfType<TEXTFrame>().FirstOrDefault(f => f.Header is FrameHeader header && header.Identifier == "TIT2");
+		if (titleFrame is null)
+			tag.Add(TEXTFrame.Create(tag, "TIT2", previewTitle));
+		else
+			titleFrame.Text = PreviewTitle(titleFrame.Text);
+
+		using var write = File.Open(audioPath, FileMode.Open, FileAccess.ReadWrite);
+		tag.Save(write);
+	}
+
+	private static void TagMp4(string audioPath, string previewTitle)
+	{
+		using var file = new Mpeg4File(audioPath, FileAccess.ReadWrite, FileShare.None);
+		file.MetadataItems.Title = PreviewTitle(file.MetadataItems.Title ?? previewTitle);
+		file.SaveAsync(false, null, CancellationToken.None).GetAwaiter().GetResult();
 	}
 
 	private static async Task TryAddPlusTitleToLibraryAsync(LibraryBook libraryBook, Api api)

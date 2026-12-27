@@ -84,6 +84,8 @@ public class WishlistHandlingTests
 		var stored = Load("B0WISH0001");
 		Assert.IsTrue(stored.IsWishList);
 		Assert.IsTrue(stored.IsAudiblePlus);
+		Assert.AreEqual("B0WISH0001", stored.Book.Title);
+		Assert.IsFalse(stored.Book.Title.StartsWith("Preview: ", StringComparison.OrdinalIgnoreCase));
 	}
 
 	[TestMethod]

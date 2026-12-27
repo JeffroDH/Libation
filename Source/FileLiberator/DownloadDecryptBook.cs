@@ -121,6 +121,8 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 				Task.Run(() => DownloadRecordsAsync(api, finalStorageDir, downloadOptions, cancellationToken)),
 				Task.Run(() => DownloadMetadataAsync(api, finalStorageDir, downloadOptions, cancellationToken)));
 
+			WishlistBookSaver.CleanupPreviewArtifacts(libraryBook, finalStorageDir);
+
 			audioMovedToBooks = true;
 
 			// The move finished, so record the book before the folder icon, the one step left that a cancel can

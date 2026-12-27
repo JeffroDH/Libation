@@ -2,6 +2,8 @@ using DataLayer;
 using FileLiberator;
 using LibationFileManager;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Mpeg4Lib.ID3;
+using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
 using System.Linq;
@@ -93,10 +95,72 @@ public class WishlistBookSaverTests
 		CollectionAssert.AreEqual(new[] { "B0WISH0001" }, selected.Select(lb => lb.Book.AudibleProductId).ToArray());
 	}
 
-	private static LibraryBook Book(string asin, bool wishlist)
+	[TestMethod]
+	public void preview_title_is_prefixed_once()
+	{
+		Assert.AreEqual("Preview: The Hobbit", WishlistBookSaver.PreviewTitle("The Hobbit"));
+		Assert.AreEqual("Preview: The Hobbit", WishlistBookSaver.PreviewTitle("Preview: The Hobbit"));
+		Assert.AreEqual("preview: The Hobbit", WishlistBookSaver.PreviewTitle("preview: The Hobbit"));
+	}
+
+	[TestMethod]
+	public void wishlist_metadata_json_gets_a_preview_title_without_changing_the_database_title()
+	{
+		var book = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+		var metadata = new JObject { ["title"] = book.Book.Title, ["Title"] = book.Book.Title };
+
+		WishlistBookSaver.ApplyPreviewTitle(metadata);
+
+		Assert.AreEqual("Preview: The Hobbit", metadata.Value<string>("title"));
+		Assert.AreEqual("Preview: The Hobbit", metadata.Value<string>("Title"));
+		Assert.AreEqual("The Hobbit", book.Book.Title);
+	}
+
+	[TestMethod]
+	public void wishlist_preview_audio_gets_a_preview_title_tag()
+	{
+		var path = Path.Combine(booksDir, "preview.sample.mp3");
+		File.WriteAllBytes(path, [0xFF, 0xFB, 0x90, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+		WishlistBookSaver.TagPreviewAudio(path, "The Hobbit");
+
+		using var stream = File.OpenRead(path);
+		var tag = Id3Tag.Create(stream);
+		var title = tag?.Children.OfType<TEXTFrame>().FirstOrDefault(f => f.Header is FrameHeader header && header.Identifier == "TIT2")?.Text;
+		Assert.AreEqual("Preview: The Hobbit", title);
+	}
+
+	[TestMethod]
+	public void full_download_cleanup_removes_preview_files_and_unprefixes_metadata()
+	{
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var directory = WishlistBookSaver.GetSavedDirectory(book)!;
+		Directory.CreateDirectory(directory);
+
+		var sample = Path.Combine(directory, "The Hobbit.sample.mp3");
+		var marker = Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName);
+		var metadata = Path.Combine(directory, "The Hobbit.metadata.json");
+		var fullBook = Path.Combine(directory, "The Hobbit.m4b");
+		File.WriteAllBytes(sample, [0xFF, 0xFB, 0x90, 0x00]);
+		File.WriteAllText(marker, book.Book.AudibleProductId);
+		File.WriteAllText(metadata, """{"title":"Preview: The Hobbit","Title":"Preview: The Hobbit"}""");
+		File.WriteAllBytes(fullBook, [0, 1, 2, 3]);
+
+		WishlistBookSaver.CleanupPreviewArtifacts(book, directory);
+
+		Assert.IsFalse(File.Exists(sample));
+		Assert.IsFalse(File.Exists(marker));
+		Assert.IsTrue(File.Exists(fullBook));
+		var rewritten = JObject.Parse(File.ReadAllText(metadata));
+		Assert.AreEqual("The Hobbit", rewritten.Value<string>("title"));
+		Assert.AreEqual("The Hobbit", rewritten.Value<string>("Title"));
+		Assert.AreEqual("The Hobbit", book.Book.Title);
+	}
+
+	private static LibraryBook Book(string asin, bool wishlist, string? title = null)
 	{
 		var contributor = Contributor.GetEmpty();
-		var book = new Book(new AudibleProductId(asin), asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
+		var book = new Book(new AudibleProductId(asin), title ?? asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
 		return new LibraryBook(book, new DateTime(2026, 8, 15), "account") { IsWishList = wishlist };
 	}
 }
