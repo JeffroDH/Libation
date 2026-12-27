@@ -13,7 +13,6 @@ public class ImportSettingsVM
 		ImportPlusTitles = config.ImportPlusTitles;
 		ScanWishlist = config.ScanWishlist;
 		AutoAddPlusWishlistBooks = config.AutoAddPlusWishlistBooks;
-		WishlistPreviewFolder = config.WishlistPreviewFolder ?? "";
 		DownloadEpisodes = config.DownloadEpisodes;
 		AutoDownloadEpisodes = config.AutoDownloadEpisodes;
 	}
@@ -27,7 +26,6 @@ public class ImportSettingsVM
 		config.ImportPlusTitles = ImportPlusTitles;
 		config.ScanWishlist = ScanWishlist;
 		config.AutoAddPlusWishlistBooks = AutoAddPlusWishlistBooks;
-		config.WishlistPreviewFolder = WishlistPreviewFolder;
 		config.DownloadEpisodes = DownloadEpisodes;
 		config.AutoDownloadEpisodes = AutoDownloadEpisodes;
 	}
@@ -41,7 +39,6 @@ public class ImportSettingsVM
 	public string ImportPlusTitlesTip => Configuration.ImportPlusTitlesToolTip;
 	public string ScanWishlistText { get; } = Configuration.GetDescription(nameof(Configuration.ScanWishlist));
 	public string AutoAddPlusWishlistBooksText { get; } = Configuration.GetDescription(nameof(Configuration.AutoAddPlusWishlistBooks));
-	public string WishlistPreviewFolderText { get; } = Configuration.GetDescription(nameof(Configuration.WishlistPreviewFolder));
 	public string DownloadEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.DownloadEpisodes));
 	public string AutoDownloadEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.AutoDownloadEpisodes));
 
@@ -52,7 +49,6 @@ public class ImportSettingsVM
 	public bool ImportPlusTitles { get; set; }
 	public bool ScanWishlist { get; set; }
 	public bool AutoAddPlusWishlistBooks { get; set; }
-	public string WishlistPreviewFolder { get; set; } = "";
 	public bool DownloadEpisodes { get; set; }
 	public bool AutoDownloadEpisodes { get; set; }
 }

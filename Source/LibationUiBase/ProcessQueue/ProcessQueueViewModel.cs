@@ -255,7 +255,7 @@ public class ProcessQueueViewModel : ReactiveObject
 		{
 			Serilog.Log.Logger.Error(ex, "Preview save not queued: the preview folder is not available.");
 			await MessageBoxBase.Show(
-				ex.Message + "\n\nChoose a folder that is available, or leave the preview folder empty to save preview files in the Books folder.",
+				ex.Message,
 				"Preview folder unavailable",
 				MessageBoxButtons.OK,
 				MessageBoxIcon.Error);

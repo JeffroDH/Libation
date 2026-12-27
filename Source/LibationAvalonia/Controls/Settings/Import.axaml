@@ -48,12 +48,6 @@
 			<TextBlock Text="{Binding AutoAddPlusWishlistBooksText}" />
 		</CheckBox>
 
-		<TextBlock Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding WishlistPreviewFolderText}" />
-		<Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-			<TextBox Name="previewFolderTb" Text="{Binding WishlistPreviewFolder, Mode=TwoWay}" />
-			<Button Grid.Column="1" Margin="8,0,0,0" Click="BrowsePreviewFolder_Click">...</Button>
-		</Grid>
-
 		<CheckBox IsChecked="{Binding DownloadEpisodes, Mode=TwoWay}">
 			<TextBlock Text="{Binding DownloadEpisodesText}" />
 		</CheckBox>

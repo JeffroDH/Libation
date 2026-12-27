@@ -96,7 +96,7 @@ public static class WishlistBookSaver
 	/// to the Books folder.
 	/// </summary>
 	public static void EnsurePreviewFolderAvailable()
-		=> AudioFileStorageExt.GetPreviewRootDirectory(Configuration.Instance);
+		=> AudioFileStorageExt.GetPreviewRootDirectory();
 
 	public static IReadOnlyList<LibraryBook> GetUnsavedWishlistBooks(IEnumerable<LibraryBook> libraryBooks)
 		=> libraryBooks.Where(lb => CanSavePreview(lb) && !IsSaved(lb)).ToList();
@@ -516,16 +516,13 @@ public static class WishlistBookSaver
 	}
 
 	/// <summary>
-	/// After a full download, delete Libation's preview files from the separate preview folder and
-	/// remove empty folders that leaves behind. Never touches the preview root or anything outside
-	/// this book's preview folder.
+	/// After a full download, delete Libation's preview files from the Wishlist folder beside Books
+	/// and remove empty folders that leaves behind. Never touches the Wishlist root or anything
+	/// outside this book's preview folder.
 	/// </summary>
 	public static void RemoveSeparatePreviewFiles(LibraryBook libraryBook)
 	{
 		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
-
-		if (!AudioFileStorageExt.UsesSeparatePreviewFolder())
-			return;
 
 		string previewRoot;
 		string previewDir;

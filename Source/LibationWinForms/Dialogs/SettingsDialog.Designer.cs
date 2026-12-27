@@ -36,9 +36,6 @@ namespace LibationWinForms.Dialogs
 			downloadEpisodesCb = new System.Windows.Forms.CheckBox();
 			scanWishlistCb = new System.Windows.Forms.CheckBox();
 			autoAddPlusWishlistBooksCb = new System.Windows.Forms.CheckBox();
-			wishlistPreviewFolderLbl = new System.Windows.Forms.Label();
-			wishlistPreviewFolderTb = new System.Windows.Forms.TextBox();
-			wishlistPreviewFolderBrowseBtn = new System.Windows.Forms.Button();
 			badBookGb = new System.Windows.Forms.GroupBox();
 			badBookIgnoreRb = new System.Windows.Forms.RadioButton();
 			badBookRetryRb = new System.Windows.Forms.RadioButton();
@@ -856,9 +853,6 @@ namespace LibationWinForms.Dialogs
 			tab2ImportLibrary.Controls.Add(showRemoveToTrashNoticeCb);
 			tab2ImportLibrary.Controls.Add(scanWishlistCb);
 			tab2ImportLibrary.Controls.Add(autoAddPlusWishlistBooksCb);
-			tab2ImportLibrary.Controls.Add(wishlistPreviewFolderLbl);
-			tab2ImportLibrary.Controls.Add(wishlistPreviewFolderTb);
-			tab2ImportLibrary.Controls.Add(wishlistPreviewFolderBrowseBtn);
 			tab2ImportLibrary.Controls.Add(useWebViewCb);
 			tab2ImportLibrary.Controls.Add(importEpisodesCb);
 			tab2ImportLibrary.Controls.Add(downloadEpisodesCb);
@@ -938,34 +932,6 @@ namespace LibationWinForms.Dialogs
 			autoAddPlusWishlistBooksCb.TabIndex = 12;
 			autoAddPlusWishlistBooksCb.Text = "[auto add plus wishlist books desc]";
 			autoAddPlusWishlistBooksCb.UseVisualStyleBackColor = true;
-			//
-			// wishlistPreviewFolderLbl
-			//
-			wishlistPreviewFolderLbl.AutoSize = true;
-			wishlistPreviewFolderLbl.Location = new System.Drawing.Point(6, 310);
-			wishlistPreviewFolderLbl.Name = "wishlistPreviewFolderLbl";
-			wishlistPreviewFolderLbl.Size = new System.Drawing.Size(420, 15);
-			wishlistPreviewFolderLbl.TabIndex = 13;
-			wishlistPreviewFolderLbl.Text = "[save preview info to this folder desc]";
-			//
-			// wishlistPreviewFolderTb
-			//
-			wishlistPreviewFolderTb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-			wishlistPreviewFolderTb.Location = new System.Drawing.Point(6, 330);
-			wishlistPreviewFolderTb.Name = "wishlistPreviewFolderTb";
-			wishlistPreviewFolderTb.Size = new System.Drawing.Size(760, 23);
-			wishlistPreviewFolderTb.TabIndex = 14;
-			//
-			// wishlistPreviewFolderBrowseBtn
-			//
-			wishlistPreviewFolderBrowseBtn.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-			wishlistPreviewFolderBrowseBtn.Location = new System.Drawing.Point(772, 329);
-			wishlistPreviewFolderBrowseBtn.Name = "wishlistPreviewFolderBrowseBtn";
-			wishlistPreviewFolderBrowseBtn.Size = new System.Drawing.Size(75, 25);
-			wishlistPreviewFolderBrowseBtn.TabIndex = 15;
-			wishlistPreviewFolderBrowseBtn.Text = "Browse";
-			wishlistPreviewFolderBrowseBtn.UseVisualStyleBackColor = true;
-			wishlistPreviewFolderBrowseBtn.Click += wishlistPreviewFolderBrowseBtn_Click;
 			// 
 			// useWebViewCb
 			// 
@@ -2176,9 +2142,6 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.CheckBox importPlusTitlesCb;
 		private System.Windows.Forms.CheckBox scanWishlistCb;
 		private System.Windows.Forms.CheckBox autoAddPlusWishlistBooksCb;
-		private System.Windows.Forms.Label wishlistPreviewFolderLbl;
-		private System.Windows.Forms.TextBox wishlistPreviewFolderTb;
-		private System.Windows.Forms.Button wishlistPreviewFolderBrowseBtn;
 		private System.Windows.Forms.Label minFileDurationLbl;
 		private System.Windows.Forms.NumericUpDown minFileDurationNud;
 		private System.Windows.Forms.Label maxFileDurationLbl;

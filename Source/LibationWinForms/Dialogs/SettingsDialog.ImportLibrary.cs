@@ -19,7 +19,6 @@ public partial class SettingsDialog
 		toolTip.SetToolTip(importPlusTitlesCb, Configuration.ImportPlusTitlesToolTip);
 		this.scanWishlistCb.Text = desc(nameof(config.ScanWishlist));
 		this.autoAddPlusWishlistBooksCb.Text = desc(nameof(config.AutoAddPlusWishlistBooks));
-		this.wishlistPreviewFolderLbl.Text = desc(nameof(config.WishlistPreviewFolder));
 		this.downloadEpisodesCb.Text = desc(nameof(config.DownloadEpisodes));
 		this.autoDownloadEpisodesCb.Text = desc(nameof(config.AutoDownloadEpisodes));
 
@@ -31,7 +30,6 @@ public partial class SettingsDialog
 		importPlusTitlesCb.Checked = config.ImportPlusTitles;
 		scanWishlistCb.Checked = config.ScanWishlist;
 		autoAddPlusWishlistBooksCb.Checked = config.AutoAddPlusWishlistBooks;
-		wishlistPreviewFolderTb.Text = config.WishlistPreviewFolder ?? "";
 		downloadEpisodesCb.Checked = config.DownloadEpisodes;
 		autoDownloadEpisodesCb.Checked = config.AutoDownloadEpisodes;
 	}
@@ -44,24 +42,8 @@ public partial class SettingsDialog
 		config.ImportPlusTitles = importPlusTitlesCb.Checked;
 		config.ScanWishlist = scanWishlistCb.Checked;
 		config.AutoAddPlusWishlistBooks = autoAddPlusWishlistBooksCb.Checked;
-		config.WishlistPreviewFolder = wishlistPreviewFolderTb.Text;
 		config.DownloadEpisodes = downloadEpisodesCb.Checked;
 		config.AutoDownloadEpisodes = autoDownloadEpisodesCb.Checked;
 		config.UseWebView = useWebViewCb.Checked;
-	}
-
-	private void wishlistPreviewFolderBrowseBtn_Click(object sender, System.EventArgs e)
-	{
-		using var dialog = new System.Windows.Forms.FolderBrowserDialog
-		{
-			Description = "Save preview info to this folder",
-			UseDescriptionForTitle = true,
-			SelectedPath = string.IsNullOrWhiteSpace(wishlistPreviewFolderTb.Text)
-				? config.Books?.PathWithoutPrefix ?? ""
-				: wishlistPreviewFolderTb.Text
-		};
-
-		if (dialog.ShowDialog(this) == System.Windows.Forms.DialogResult.OK)
-			wishlistPreviewFolderTb.Text = dialog.SelectedPath;
 	}
 }

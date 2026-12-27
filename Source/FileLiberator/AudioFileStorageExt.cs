@@ -25,43 +25,48 @@ public static class AudioFileStorageExt
 	}
 
 	/// <summary>
-	/// Folder for wishlist and unavailable Plus preview files. Uses
-	/// <see cref="Configuration.WishlistPreviewFolder"/> when that setting is filled in, otherwise
-	/// the Books folder. A configured preview folder that cannot be used fails instead of falling
-	/// back to Books.
+	/// Folder for wishlist and unavailable Plus preview files. Always a <c>Wishlist</c> folder next
+	/// to Books, using the same naming templates as the Books folder.
 	/// </summary>
 	public static string GetPreviewDestinationDirectory(this AudioFileStorage storage, LibraryBook libraryBook, Configuration? config = null)
-		=> GetDestinationDirectory(libraryBook, GetPreviewRootDirectory(config), config);
+		=> GetDestinationDirectory(libraryBook, GetPreviewRootDirectory(), config);
 
 	/// <summary>
-	/// Root folder for preview saves. Empty <see cref="Configuration.WishlistPreviewFolder"/> means Books.
+	/// Root folder for preview saves: <c>Wishlist</c> beside the Books folder. Created when needed.
+	/// If Books is a drive root and has no parent, <c>Wishlist</c> is created inside Books instead.
 	/// </summary>
-	public static string GetPreviewRootDirectory(Configuration? config = null)
+	public static string GetPreviewRootDirectory()
 	{
-		config ??= Configuration.Instance;
-		var custom = config.WishlistPreviewFolder;
-		if (string.IsNullOrWhiteSpace(custom))
-		{
-			if (AudibleFileStorage.BooksDirectory is not { } books)
-				throw new InvalidOperationException("Books directory is not set.");
-			return books;
-		}
+		if (AudibleFileStorage.BooksDirectory is not { } books)
+			throw new InvalidOperationException("Books directory is not set.");
 
+		var previewRoot = ResolvePreviewRootPath(books);
 		try
 		{
-			if (FileManager.DirectoryCreator.IsNotResponding(custom))
-				throw new IOException($"The preview folder is not responding: {custom}");
+			if (FileManager.DirectoryCreator.IsNotResponding(previewRoot))
+				throw new IOException($"The Wishlist folder is not responding: {previewRoot}");
 
-			return FileManager.DirectoryCreator.Create(custom);
+			return FileManager.DirectoryCreator.Create(previewRoot);
 		}
 		catch (Exception ex) when (ex is not InvalidOperationException)
 		{
-			throw new InvalidOperationException($"The preview folder is not available: {custom}", ex);
+			throw new InvalidOperationException($"The Wishlist folder is not available: {previewRoot}", ex);
 		}
 	}
 
-	public static bool UsesSeparatePreviewFolder(Configuration? config = null)
-		=> !string.IsNullOrWhiteSpace((config ?? Configuration.Instance).WishlistPreviewFolder);
+	/// <summary>
+	/// Preview root for a Books path, without creating the folder. A drive-root Books folder has
+	/// no sibling, so Wishlist is placed inside Books in that case.
+	/// </summary>
+	internal static string ResolvePreviewRootPath(string booksDirectory)
+	{
+		var booksPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(booksDirectory));
+		var parent = Path.GetDirectoryName(booksPath);
+		if (string.IsNullOrEmpty(parent) || string.Equals(parent, booksPath, StringComparison.OrdinalIgnoreCase))
+			return Path.Combine(booksPath, "Wishlist");
+
+		return Path.Combine(parent, "Wishlist");
+	}
 
 	private static string GetDestinationDirectory(LibraryBook libraryBook, string rootDirectory, Configuration? config)
 	{
