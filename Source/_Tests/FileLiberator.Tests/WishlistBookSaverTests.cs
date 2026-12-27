@@ -466,6 +466,85 @@ public class WishlistBookSaverTests
 	}
 
 	[TestMethod]
+	public void wishlist_folder_template_sends_previews_under_books_wishlist_and_leaves_full_downloads_unchanged()
+	{
+		Configuration.Instance.FolderTemplate = JefferyFolderTemplate;
+		var book = Book("B002V8DJLG", wishlist: true, title: "To Your Scattered Bodies Go", author: "Philip Jose Farmer");
+
+		var previewDirectory = WishlistBookSaver.GetSavedDirectory(book)!;
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(book, Configuration.Instance);
+
+		StringAssert.StartsWith(previewDirectory, Path.Combine(booksDir, "Wishlist", "Philip Jose Farmer"));
+		StringAssert.StartsWith(booksDirectory, Path.Combine(booksDir, "Audiobooks", "Philip Jose Farmer"));
+		Assert.IsFalse(previewDirectory.Contains($"{Path.DirectorySeparatorChar}Audiobooks{Path.DirectorySeparatorChar}"));
+		Assert.IsTrue(AudioFileStorageExt.FolderTemplateUsesWishlistCondition());
+	}
+
+	[TestMethod]
+	public void unavailable_plus_preview_paths_use_the_wishlist_condition_even_when_the_book_is_not_on_the_wishlist()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		Configuration.Instance.FolderTemplate = JefferyFolderTemplate;
+		var formerPlus = Book("B0PLUS0001", wishlist: false, plus: true, absent: true, title: "The Hobbit", author: "J. R. R. Tolkien");
+
+		var previewDirectory = WishlistBookSaver.GetSavedDirectory(formerPlus)!;
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(formerPlus, Configuration.Instance);
+
+		Assert.IsFalse(formerPlus.IsWishList);
+		StringAssert.StartsWith(previewDirectory, Path.Combine(booksDir, "Wishlist", "J. R. R. Tolkien"));
+		StringAssert.StartsWith(booksDirectory, Path.Combine(booksDir, "Audiobooks", "J. R. R. Tolkien"));
+	}
+
+	[TestMethod]
+	public void cleanup_after_a_full_download_still_finds_the_preview_folder_when_the_book_is_no_longer_wishlist()
+	{
+		Configuration.Instance.FolderTemplate = JefferyFolderTemplate;
+		var owned = Book("B002V8DJLG", wishlist: false, title: "To Your Scattered Bodies Go", author: "Philip Jose Farmer");
+		var previewDirectory = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(owned, Configuration.Instance);
+		Directory.CreateDirectory(previewDirectory);
+		var marker = Path.Combine(previewDirectory, WishlistBookSaver.SavedMarkerFileName);
+		var sample = Path.Combine(previewDirectory, "preview.sample.mp3");
+		File.WriteAllText(marker, owned.Book.AudibleProductId);
+		File.WriteAllBytes(sample, [0xFF, 0xFB]);
+
+		WishlistBookSaver.RemoveSeparatePreviewFiles(owned);
+
+		Assert.IsFalse(File.Exists(marker));
+		Assert.IsFalse(File.Exists(sample));
+	}
+
+	[TestMethod]
+	public void cleanup_does_not_remove_full_book_files_when_the_template_resolves_both_paths_to_the_same_folder()
+	{
+		Configuration.Instance.FolderTemplate = "<if wishlist-><title short> [<id>]<-if wishlist><!if wishlist-><title short> [<id>]<-if wishlist>";
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var previewDirectory = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(book, Configuration.Instance);
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(book, Configuration.Instance);
+		Assert.AreEqual(booksDirectory, previewDirectory);
+
+		Directory.CreateDirectory(previewDirectory);
+		var fullBook = Path.Combine(previewDirectory, "The Hobbit.m4b");
+		var cover = Path.Combine(previewDirectory, "The Hobbit.jpg");
+		var metadata = Path.Combine(previewDirectory, "The Hobbit.metadata.json");
+		var sample = Path.Combine(previewDirectory, "The Hobbit.sample.mp3");
+		var marker = Path.Combine(previewDirectory, WishlistBookSaver.SavedMarkerFileName);
+		File.WriteAllBytes(fullBook, [0, 1, 2, 3]);
+		File.WriteAllBytes(cover, [0xFF, 0xD8]);
+		File.WriteAllText(metadata, """{"title":"The Hobbit"}""");
+		File.WriteAllBytes(sample, [0xFF, 0xFB]);
+		File.WriteAllText(marker, book.Book.AudibleProductId);
+
+		WishlistBookSaver.RemoveSeparatePreviewFiles(book);
+
+		Assert.IsTrue(File.Exists(fullBook));
+		Assert.IsTrue(File.Exists(cover));
+		Assert.IsTrue(File.Exists(metadata));
+		Assert.IsFalse(File.Exists(sample));
+		Assert.IsFalse(File.Exists(marker));
+		Assert.IsTrue(Directory.Exists(previewDirectory));
+	}
+
+	[TestMethod]
 	public void former_plus_preview_save_does_not_treat_the_title_as_wishlist()
 	{
 		Configuration.Instance.ScanWishlist = true;
@@ -476,9 +555,13 @@ public class WishlistBookSaverTests
 		Assert.IsFalse(formerPlus.Downloadable);
 	}
 
-	private static LibraryBook Book(string asin, bool wishlist, string? title = null, bool plus = false, bool absent = false, LiberatedStatus status = LiberatedStatus.NotLiberated)
+	private const string JefferyFolderTemplate =
+		"<if wishlist->Wishlist/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if wishlist>" +
+		"<!if wishlist-><if podcast->Podcasts/<title short> [<id>]<-if podcast><!if podcast->Audiobooks/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if podcast><-if wishlist>";
+
+	private static LibraryBook Book(string asin, bool wishlist, string? title = null, bool plus = false, bool absent = false, LiberatedStatus status = LiberatedStatus.NotLiberated, string? author = null)
 	{
-		var contributor = Contributor.GetEmpty();
+		var contributor = author is null ? Contributor.GetEmpty() : new Contributor(author);
 		var book = new Book(new AudibleProductId(asin), title ?? asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
 		book.UserDefinedItem.BookStatus = status;
 		return new LibraryBook(book, new DateTime(2026, 8, 15), "account")

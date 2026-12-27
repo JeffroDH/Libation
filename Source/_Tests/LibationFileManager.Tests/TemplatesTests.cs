@@ -873,6 +873,147 @@ namespace TemplatesTests
 		}
 
 		[TestMethod]
+		[DataRow("<if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>", true, "Wishlist")]
+		[DataRow("<if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>", false, "Audiobooks")]
+		public void IfWishlist_test(string template, bool isPreviewSave, string expected)
+		{
+			var bookDto = GetLibraryBook();
+			bookDto.IsPreviewSave = isPreviewSave;
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+
+			folderTemplate
+				.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements)
+				.PathWithoutPrefix
+				.Should().Be(expected);
+		}
+
+		[TestMethod]
+		public void IfWishlist_tag_name_does_not_collide_with_existing_tags()
+		{
+			var names = Templates.Folder.TagsRegistered.Select(t => t.TagName).ToList();
+			names.Any(n => n == TemplateTags.IfWishlist.TagName).Should().BeTrue();
+			names.Count(n => n.Equals(TemplateTags.IfWishlist.TagName, StringComparison.OrdinalIgnoreCase)).Should().Be(1);
+			names.Where(n => n != TemplateTags.IfWishlist.TagName)
+				.Any(n => n.Contains("wishlist", StringComparison.OrdinalIgnoreCase))
+				.Should().BeFalse();
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>("<if series-><first series><-if series><title short>", out var seriesOnly).Should().BeTrue();
+			var bookDto = GetLibraryBook();
+			NormalizePath(seriesOnly.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be("Sherlock HolmesA Study in Scarlet");
+		}
+
+		[TestMethod]
+		[DataRow("<if podcast->Podcasts/<title short> [<id>]<-if podcast><!if podcast->Audiobooks/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if podcast>", false, false, "Audiobooks/Arthur Conan Doyle/Sherlock Holmes/01 - A Study in Scarlet () [asin]")]
+		[DataRow("<if podcast->Podcasts/<title short> [<id>]<-if podcast><!if podcast->Audiobooks/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if podcast>", true, false, "Audiobooks/Arthur Conan Doyle/Sherlock Holmes/01 - A Study in Scarlet () [asin]")]
+		[DataRow("<title short> [<id>]", true, false, "A Study in Scarlet [asin]")]
+		[DataRow("<title short> [<id>]", false, false, "A Study in Scarlet [asin]")]
+		public void Existing_folder_templates_without_wishlist_tag_resolve_the_same_for_preview_and_download(string template, bool isPreviewSave, bool isPodcast, string expected)
+		{
+			var bookDto = GetLibraryBook();
+			bookDto.IsPreviewSave = isPreviewSave;
+			bookDto.IsPodcast = isPodcast;
+			bookDto.Series = [new SeriesDto("Sherlock Holmes", "1", "B08376S3R2")];
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+			folderTemplate.Errors.Should().HaveCount(0);
+
+			NormalizePath(folderTemplate.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be(expected);
+		}
+
+		[TestMethod]
+		[DataRow(true, true, "1", "Wishlist/Arthur Conan Doyle/Sherlock Holmes/01 - A Study in Scarlet () [asin]")]
+		[DataRow(true, true, "", "Wishlist/Arthur Conan Doyle/Sherlock Holmes/A Study in Scarlet () [asin]")]
+		[DataRow(true, false, null, "Wishlist/Arthur Conan Doyle/A Study in Scarlet () [asin]")]
+		[DataRow(false, true, "1", "Audiobooks/Arthur Conan Doyle/Sherlock Holmes/01 - A Study in Scarlet () [asin]")]
+		[DataRow(false, false, null, "Audiobooks/Arthur Conan Doyle/A Study in Scarlet () [asin]")]
+		public void IfWishlist_nests_with_series_and_has_series_number(bool isPreviewSave, bool hasSeries, string? seriesOrder, string expected)
+		{
+			const string template =
+				"<if wishlist->Wishlist/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if wishlist>" +
+				"<!if wishlist->Audiobooks/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if wishlist>";
+
+			var bookDto = GetLibraryBook(hasSeries ? [new SeriesDto("Sherlock Holmes", seriesOrder, "B1")] : null);
+			bookDto.IsPreviewSave = isPreviewSave;
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+			folderTemplate.Errors.Should().HaveCount(0);
+
+			NormalizePath(folderTemplate.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be(expected);
+		}
+
+		[TestMethod]
+		[DataRow(true, true, "Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(true, false, "Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(false, true, "Podcasts/A Study in Scarlet [asin]")]
+		[DataRow(false, false, "Audiobooks/A Study in Scarlet [asin]")]
+		public void IfWishlist_wraps_podcast_condition(bool isPreviewSave, bool isPodcast, string expected)
+		{
+			const string template =
+				"<if wishlist->Wishlist/<title short> [<id>]<-if wishlist>" +
+				"<!if wishlist-><if podcast->Podcasts/<title short> [<id>]<-if podcast><!if podcast->Audiobooks/<title short> [<id>]<-if podcast><-if wishlist>";
+
+			var bookDto = GetLibraryBook();
+			bookDto.IsPreviewSave = isPreviewSave;
+			bookDto.IsPodcast = isPodcast;
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+			folderTemplate.Errors.Should().HaveCount(0);
+
+			NormalizePath(folderTemplate.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be(expected);
+		}
+
+		[TestMethod]
+		[DataRow(true, true, "Podcasts/Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(false, true, "Podcasts/Audiobooks/A Study in Scarlet [asin]")]
+		[DataRow(true, false, "Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(false, false, "Audiobooks/A Study in Scarlet [asin]")]
+		public void IfWishlist_nests_inside_podcast_condition(bool isPreviewSave, bool isPodcast, string expected)
+		{
+			const string template =
+				"<if podcast->Podcasts/<if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>/<title short> [<id>]<-if podcast>" +
+				"<!if podcast-><if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>/<title short> [<id>]<-if podcast>";
+
+			var bookDto = GetLibraryBook();
+			bookDto.IsPreviewSave = isPreviewSave;
+			bookDto.IsPodcast = isPodcast;
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+			folderTemplate.Errors.Should().HaveCount(0);
+
+			NormalizePath(folderTemplate.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be(expected);
+		}
+
+		[TestMethod]
+		[DataRow(true, true, "Series/Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(false, true, "Series/Audiobooks/A Study in Scarlet [asin]")]
+		[DataRow(true, false, "Wishlist/A Study in Scarlet [asin]")]
+		[DataRow(false, false, "Audiobooks/A Study in Scarlet [asin]")]
+		public void IfWishlist_nests_inside_series_condition(bool isPreviewSave, bool hasSeries, string expected)
+		{
+			const string template =
+				"<if series->Series/<if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>/<title short> [<id>]<-if series>" +
+				"<!if series-><if wishlist->Wishlist<-if wishlist><!if wishlist->Audiobooks<-if wishlist>/<title short> [<id>]<-if series>";
+
+			var bookDto = GetLibraryBook(hasSeries ? [new SeriesDto("Sherlock Holmes", "1", "B1")] : null);
+			bookDto.IsPreviewSave = isPreviewSave;
+
+			Templates.TryGetTemplate<Templates.FolderTemplate>(template, out var folderTemplate).Should().BeTrue();
+			folderTemplate.Errors.Should().HaveCount(0);
+
+			NormalizePath(folderTemplate.GetFilename(bookDto, "", "", culture: CultureInfo.InvariantCulture, replacements: Replacements).PathWithoutPrefix)
+				.Should().Be(expected);
+		}
+
+		private static string NormalizePath(string path)
+			=> path.Replace('\\', '/');
+
+		[TestMethod]
 		[DataRow("<if abridged->Abridged<-if abridged>", "Abridged", true)]
 		[DataRow("<if abridged->Abridged<-if abridged>", "", false)]
 		public void IfAbridged_test(string template, string expected, bool isAbridged)

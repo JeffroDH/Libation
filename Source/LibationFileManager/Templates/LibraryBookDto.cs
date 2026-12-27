@@ -26,6 +26,8 @@ public class BookDto
 	public bool IsSeries => Series is not null;
 	public bool IsPodcastParent { get; set; }
 	public bool IsPodcast { get; set; }
+	/// <summary>True when the folder path is being computed for a preview save, not a full download.</summary>
+	public bool IsPreviewSave { get; set; }
 
 	public TimeSpan LengthInMinutes { get; set; }
 	public int? BitRate { get; set; }

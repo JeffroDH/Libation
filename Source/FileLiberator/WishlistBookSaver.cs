@@ -92,8 +92,7 @@ public static class WishlistBookSaver
 	}
 
 	/// <summary>
-	/// Throws when a separate preview folder is configured but cannot be used. Does not fall back
-	/// to the Books folder.
+	/// Throws when the preview folder cannot be used. Does not fall back to a different location.
 	/// </summary>
 	public static void EnsurePreviewFolderAvailable()
 		=> AudioFileStorageExt.GetPreviewRootDirectory();
@@ -547,6 +546,14 @@ public static class WishlistBookSaver
 		if (File.Exists(marker))
 			FileUtility.SaferDelete(marker);
 
+		// A template can resolve the preview folder and the full-book folder to the same place.
+		// In that case only preview leftovers are removed; cover, metadata, and audio stay.
+		if (PreviewFolderSharesFullBookFiles(libraryBook, previewDir))
+		{
+			CleanupPreviewArtifacts(libraryBook, previewDir);
+			return;
+		}
+
 		DeleteLibationPreviewFile(libraryBook, previewDir, ".jpg");
 		DeleteLibationPreviewFile(libraryBook, previewDir, ".metadata.json");
 
@@ -564,6 +571,23 @@ public static class WishlistBookSaver
 		}
 
 		DeleteEmptyPreviewFolders(previewDir, previewRoot);
+	}
+
+	private static bool PreviewFolderSharesFullBookFiles(LibraryBook libraryBook, string previewDir)
+	{
+		if (FolderHasFullAudiobook(previewDir))
+			return true;
+
+		try
+		{
+			var booksDir = AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
+			return PathsEqual(previewDir, booksDir);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not compare the preview folder with the Books folder for {@Book}.", libraryBook.LogFriendly());
+			return false;
+		}
 	}
 
 	private static void DeleteLibationPreviewFile(LibraryBook libraryBook, string previewDir, string extension)

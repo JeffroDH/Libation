@@ -345,7 +345,8 @@ public abstract class Templates
 
 	private static readonly ConditionalTagCollection<LibraryBookDto> folderConditionalTags = new()
 	{
-		{ TemplateTags.IfPodcastParent, lb => lb.IsPodcastParent }
+		{ TemplateTags.IfPodcastParent, lb => lb.IsPodcastParent },
+		{ TemplateTags.IfWishlist, lb => lb.IsPreviewSave }
 	};
 
 	private static readonly List<TagCollection> allPropertyTags =

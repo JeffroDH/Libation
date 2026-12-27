@@ -60,6 +60,7 @@ public sealed class TemplateTags : ITemplateTag
 
 	public static TemplateTags IfSeries { get; } = new("if series", "Only include if part of a book series or podcast", "<if series-><-if series>", "<if series->...<-if series>");
 	public static TemplateTags IfPodcast { get; } = new("if podcast", "Only include if part of a podcast", "<if podcast-><-if podcast>", "<if podcast->...<-if podcast>");
+	public static TemplateTags IfWishlist { get; } = new("if wishlist", "Only include when saving wishlist or preview files", "<if wishlist-><-if wishlist>", "<if wishlist->...<-if wishlist>");
 
 	public static TemplateTags IfPodcastParent { get; } = new("if podcastparent", "Only include if item is a podcast series parent", "<if podcastparent-><-if podcastparent>",
 		"<if podcastparent->...<-if podcastparent>");
