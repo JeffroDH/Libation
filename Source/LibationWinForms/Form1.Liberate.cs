@@ -1,5 +1,6 @@
 ﻿using ApplicationServices;
 using DataLayer;
+using FileLiberator;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,7 +11,45 @@ namespace LibationWinForms;
 
 public partial class Form1
 {
-	private void Configure_Liberate() { }
+	private void Configure_Liberate()
+	{
+		saveAllWishlistInfoToolStripMenuItem.Format(0);
+	}
+
+	private async void saveAllWishlistInfoToolStripMenuItem_Click(object sender, EventArgs e)
+	{
+		try
+		{
+			var library = await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking());
+			var unsaved = WishlistBookSaver.GetUnsavedWishlistBooks(library);
+			if (unsaved.Count == 0)
+			{
+				MessageBox.Show("All wishlist titles already have their info saved.", "Wishlist");
+				RefreshWishlistSaveMenu(library);
+				return;
+			}
+
+			var saved = await WishlistBookSaver.SaveAllUnsavedAsync(unsaved);
+			foreach (var book in unsaved)
+				productsDisplay.RefreshWishlistEntry(book);
+
+			RefreshWishlistSaveMenu(await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking()));
+			MessageBox.Show($"Saved wishlist info for {saved} of {unsaved.Count} titles.", "Wishlist");
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Could not save wishlist info for the library");
+			MessageBox.Show($"Could not save wishlist info.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		}
+	}
+
+	private void RefreshWishlistSaveMenu(IEnumerable<LibraryBook>? libraryBooks = null)
+	{
+		var books = libraryBooks ?? DbContexts.GetLibrary_Flat_NoTracking();
+		var remaining = WishlistBookSaver.GetUnsavedWishlistBooks(books).Count;
+		saveAllWishlistInfoToolStripMenuItem.Format(remaining > 0 ? $"{remaining} remaining" : "All saved");
+		saveAllWishlistInfoToolStripMenuItem.Enabled = remaining > 0;
+	}
 
 	//GetLibrary_Flat_NoTracking() may take a long time on a hugh library. so run in new thread 
 	private async void beginBookBackupsToolStripMenuItem_Click(object? _ = null, EventArgs? __ = null)

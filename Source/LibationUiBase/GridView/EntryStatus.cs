@@ -1,6 +1,7 @@
 ﻿using ApplicationServices;
 using DataLayer;
 using Dinah.Core;
+using FileLiberator;
 using LibationFileManager;
 using LibationUiBase.StatusIcons;
 using System;
@@ -58,9 +59,12 @@ public class EntryStatus : ReactiveObject, IComparable
 	public object? ButtonImage => GetAndCacheIcon(GetLiberateIconDescriptor());
 	public string ToolTip => GetTooltip();
 	private Book Book { get; }
+	private LibraryBook LibraryBook { get; }
 
 	private DateTime lastBookUpdate;
 	private LiberatedStatus bookStatus;
+	private DateTime lastWishlistSaveCheck;
+	private bool wishlistSaved;
 	private readonly bool isAbsent;
 	private readonly bool isAudiblePlus;
 	private readonly bool isWishList;
@@ -68,7 +72,8 @@ public class EntryStatus : ReactiveObject, IComparable
 
 	internal EntryStatus(LibraryBook libraryBook)
 	{
-		Book = ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook)).Book;
+		LibraryBook = ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+		Book = libraryBook.Book;
 		isAbsent = libraryBook.AbsentFromLastScan is true;
 		isAudiblePlus = libraryBook.IsAudiblePlus;
 		isWishList = libraryBook.IsWishList;
@@ -80,6 +85,7 @@ public class EntryStatus : ReactiveObject, IComparable
 	public void Invalidate(params string[] properties)
 	{
 		lastBookUpdate = default;
+		lastWishlistSaveCheck = default;
 		foreach (var property in properties)
 			RaisePropertyChanged(property);
 	}
@@ -113,7 +119,7 @@ public class EntryStatus : ReactiveObject, IComparable
 			return LiberateIconDescriptor.ForSeries(Expanded, isDark);
 
 		if (isWishList)
-			return LiberateIconDescriptor.ForWishlist(isAudiblePlus, isDark);
+			return LiberateIconDescriptor.ForWishlist(isAudiblePlus, IsWishlistSaved(), isDark);
 
 		if (BookStatus == LiberatedStatus.Error)
 			return LiberateIconDescriptor.ForError(isDark);
@@ -144,9 +150,16 @@ public class EntryStatus : ReactiveObject, IComparable
 			return Expanded ? "Click to Collapse" : "Click to Expand";
 
 		if (isWishList)
+		{
+			if (IsWishlistSaved())
+				return isAudiblePlus
+					? "Wishlist (Plus) metadata saved\r\nClick to open folder"
+					: "Wishlist metadata saved\r\nClick to open folder";
+
 			return isAudiblePlus
-				? "Wishlist (Plus)\r\nClick to save metadata, cover, and sample,\r\nand add this title to your Audible library"
-				: "Wishlist\r\nClick to save metadata, cover, and sample";
+				? "Wishlist (Plus)\r\nClick to save metadata"
+				: "Wishlist\r\nClick to save metadata";
+		}
 
 		if (IsUnavailable)
 			return "This book cannot be downloaded\nbecause it wasn't found during\nthe most recent library scan";
@@ -183,6 +196,17 @@ public class EntryStatus : ReactiveObject, IComparable
 			mouseoverText += "\r\nClick to download";
 
 		return mouseoverText;
+	}
+
+	private bool IsWishlistSaved()
+	{
+		if ((DateTime.Now - lastWishlistSaveCheck).TotalSeconds > 2)
+		{
+			wishlistSaved = WishlistBookSaver.IsSaved(LibraryBook);
+			lastWishlistSaveCheck = DateTime.Now;
+		}
+
+		return wishlistSaved;
 	}
 
 	/// <summary>

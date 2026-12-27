@@ -1,8 +1,10 @@
 ﻿using ApplicationServices;
 using Avalonia.Threading;
 using DataLayer;
+using FileLiberator;
 using LibationFileManager;
 using LibationUiBase.Forms;
+using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -43,6 +45,48 @@ partial class MainVM
 		var books = await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking());
 		if (await ProcessQueue.QueueDownloadPdfAsync(books))
 			setQueueCollapseState(false);
+	}
+
+	public string WishlistSaveToolStripText { get; private set; } = "Save all wishlist info: 0";
+	public bool AnyUnsavedWishlistBooks { get; private set; }
+
+	public async Task SaveAllWishlistMetadataAsync()
+	{
+		try
+		{
+			var library = await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking());
+			var unsaved = WishlistBookSaver.GetUnsavedWishlistBooks(library);
+			if (unsaved.Count == 0)
+			{
+				await MessageBox.Show("All wishlist titles already have their info saved.", "Wishlist");
+				RefreshWishlistSaveMenu(library);
+				return;
+			}
+
+			var saved = await WishlistBookSaver.SaveAllUnsavedAsync(unsaved);
+			foreach (var book in unsaved)
+				RefreshWishlistEntry(book);
+
+			RefreshWishlistSaveMenu(await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking()));
+			await MessageBox.Show($"Saved wishlist info for {saved} of {unsaved.Count} titles.", "Wishlist");
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Could not save wishlist info for the library");
+			await MessageBox.Show($"Could not save wishlist info.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+		}
+	}
+
+	internal void RefreshWishlistSaveMenu(IEnumerable<LibraryBook>? libraryBooks = null)
+	{
+		var books = libraryBooks ?? DbContexts.GetLibrary_Flat_NoTracking();
+		var remaining = WishlistBookSaver.GetUnsavedWishlistBooks(books).Count;
+		AnyUnsavedWishlistBooks = remaining > 0;
+		WishlistSaveToolStripText = remaining > 0
+			? $"Save all wishlist info: {remaining} remaining"
+			: "All wishlist info has been saved";
+		this.RaisePropertyChanged(nameof(AnyUnsavedWishlistBooks));
+		this.RaisePropertyChanged(nameof(WishlistSaveToolStripText));
 	}
 
 	public async Task ConvertAllToMp3Async()

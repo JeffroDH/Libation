@@ -107,6 +107,12 @@ public class LibraryBookImporter : ItemsImporterBase
 			existing.SetIsAudiblePlus(item.IsWishList
 				? item.DtoItem.Plans?.Any(p => p.IsAyce) is true || item.DtoItem.IsAyce is true
 				: item.DtoItem.IsAyce is true);
+
+			// Wishlist saves must never look like a liberated owned book. When a title later becomes
+			// owned, it has to stay pending so the full audiobook can still be downloaded.
+			if (existing.IsWishList && !item.IsWishList && existing.Book is Book ownedBook)
+				ownedBook.UserDefinedItem.BookStatus = LiberatedStatus.NotLiberated;
+
 			existing.IsWishList = item.IsWishList;
 		}
 

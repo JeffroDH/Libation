@@ -35,6 +35,7 @@ public partial class Form1
 		updateCountsBw.RunWorkerCompleted += updateBottomStats;
 		updateCountsBw.RunWorkerCompleted += update_BeginBookBackups_menuItem;
 		updateCountsBw.RunWorkerCompleted += udpate_BeginPdfOnlyBackups_menuItem;
+		updateCountsBw.RunWorkerCompleted += update_SaveAllWishlistInfo_menuItem;
 	}
 
 	/// <summary>
@@ -146,5 +147,11 @@ public partial class Form1
 			beginPdfBackupsToolStripMenuItem.Format(menuItemText);
 			beginPdfBackupsToolStripMenuItem.Enabled = libraryStats?.pdfsNotDownloaded > 0;
 		});
+	}
+
+	private void update_SaveAllWishlistInfo_menuItem(object? _, System.ComponentModel.RunWorkerCompletedEventArgs e)
+	{
+		var libraryStats = getLibraryStats(e);
+		menuStrip1.UIThreadAsync(() => RefreshWishlistSaveMenu(libraryStats?.GetLibraryBooks()));
 	}
 }

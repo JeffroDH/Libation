@@ -42,6 +42,9 @@ public class ProductsDisplayViewModel : ViewModelBase
 
 	private IEnumerable<LibraryBookEntry> GetAllBookEntries() => SOURCE.BookEntries();
 
+	public LibraryBookEntry? FindBookEntry(string audibleProductId)
+		=> GetAllBookEntries().FirstOrDefault(e => e.LibraryBook.Book.AudibleProductId == audibleProductId);
+
 	public ProductsDisplayViewModel()
 	{
 		SearchEngineCommands.SearchEngineUpdated += SearchEngineCommands_SearchEngineUpdated;

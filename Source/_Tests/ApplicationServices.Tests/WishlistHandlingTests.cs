@@ -71,7 +71,7 @@ public class WishlistHandlingTests
 	private LibraryBook Load(string asin)
 	{
 		using var context = OpenDatabase();
-		return context.LibraryBooks.Single(lb => lb.Book.AudibleProductId == asin);
+		return context.LibraryBooks.Include(lb => lb.Book).ThenInclude(b => b.UserDefinedItem).Single(lb => lb.Book.AudibleProductId == asin);
 	}
 
 	[TestMethod]
@@ -96,6 +96,27 @@ public class WishlistHandlingTests
 		var stored = Load("B0BOTH0001");
 		Assert.IsFalse(stored.IsWishList);
 		Assert.IsFalse(stored.AbsentFromLastScan);
+		Assert.AreEqual(LiberatedStatus.NotLiberated, stored.Book.UserDefinedItem.BookStatus);
+	}
+
+	[TestMethod]
+	public void a_saved_wishlist_title_becomes_not_liberated_when_it_is_later_owned()
+	{
+		Import([Item("B0BOTH0001", wishlist: true)], scanWishlist: true);
+
+		using (var context = OpenDatabase())
+		{
+			var wishlist = context.LibraryBooks.Include(lb => lb.Book).ThenInclude(b => b.UserDefinedItem).Single();
+			wishlist.Book.UserDefinedItem.BookStatus = LiberatedStatus.Liberated;
+			context.SaveChanges();
+		}
+
+		Import([Item("B0BOTH0001")]);
+		var stored = Load("B0BOTH0001");
+		Assert.IsFalse(stored.IsWishList);
+		Assert.AreEqual(LiberatedStatus.NotLiberated, stored.Book.UserDefinedItem.BookStatus);
+		Assert.IsTrue(stored.Downloadable);
+		Assert.IsTrue(stored.NeedsBookDownload);
 	}
 
 	[TestMethod]

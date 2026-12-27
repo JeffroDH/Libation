@@ -30,6 +30,7 @@
 					<NativeMenuItem Command="{Binding BackupAllBooks}" Header="{Binding BookBackupsToolStripText}" Gesture="{OnPlatform macOS='alt+⌘+B'}" />
 					<NativeMenuItem Command="{Binding BackupAllPdfs}" Header="{Binding PdfBackupsToolStripText}"  Gesture="{OnPlatform macOS='alt+⌘+P'}"/>
 					<NativeMenuItem Command="{Binding ConvertAllToMp3Async}" Header="Convert all M4b to Mp3 [Long-running]..." />
+					<NativeMenuItem Command="{Binding SaveAllWishlistMetadataAsync}" Header="{Binding WishlistSaveToolStripText}" IsEnabled="{Binding AnyUnsavedWishlistBooks}" />
 					<NativeMenuItem Command="{Binding LiberateVisible}" Header="{Binding LiberateVisibleToolStripText}" IsEnabled="{Binding AnyVisibleNotLiberated}" />
 				</NativeMenu>
 			</NativeMenuItem>
@@ -123,6 +124,7 @@
 					<MenuItem Command="{Binding BackupAllBooks}" Header="{Binding BookBackupsToolStripText}" />
 					<MenuItem Command="{Binding BackupAllPdfs}" Header="{Binding PdfBackupsToolStripText}" />
 					<MenuItem Command="{Binding ConvertAllToMp3Async}" Header="Convert all _M4b to Mp3 [Long-running]..." />
+					<MenuItem Command="{Binding SaveAllWishlistMetadataAsync}" Header="{Binding WishlistSaveToolStripText}" IsEnabled="{Binding AnyUnsavedWishlistBooks}" />
 					<MenuItem Command="{Binding LiberateVisible}" Header="{Binding LiberateVisibleToolStripText}" IsEnabled="{Binding AnyVisibleNotLiberated}" />
 				</MenuItem>
 

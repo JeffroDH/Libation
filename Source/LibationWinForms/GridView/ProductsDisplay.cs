@@ -490,6 +490,12 @@ public partial class ProductsDisplay : UserControl
 
 	internal List<LibraryBook> GetVisible() => productsGrid.GetVisibleBookEntries().ToList();
 
+	internal void RefreshWishlistEntry(LibraryBook libraryBook)
+	{
+		var entry = productsGrid.GetAllBookEntries().FirstOrDefault(e => e.LibraryBook.Book.AudibleProductId == libraryBook.Book.AudibleProductId);
+		entry?.Liberate?.Invalidate(nameof(EntryStatus.ButtonImage), nameof(EntryStatus.ToolTip));
+	}
+
 	private void productsGrid_VisibleCountChanged(object sender, int count)
 	{
 		VisibleCountChanged?.Invoke(this, count);

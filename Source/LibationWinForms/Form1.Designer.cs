@@ -46,6 +46,7 @@
             this.beginBookBackupsToolStripMenuItem = new LibationWinForms.FormattableToolStripMenuItem();
             this.beginPdfBackupsToolStripMenuItem = new LibationWinForms.FormattableToolStripMenuItem();
             this.convertAllM4bToMp3ToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.saveAllWishlistInfoToolStripMenuItem = new LibationWinForms.FormattableToolStripMenuItem();
             this.liberateVisibleToolStripMenuItem_LiberateMenu = new LibationWinForms.FormattableToolStripMenuItem();
             this.exportToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.exportLibraryToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -242,6 +243,7 @@
             this.beginBookBackupsToolStripMenuItem,
             this.beginPdfBackupsToolStripMenuItem,
             this.convertAllM4bToMp3ToolStripMenuItem,
+            this.saveAllWishlistInfoToolStripMenuItem,
             this.liberateVisibleToolStripMenuItem_LiberateMenu});
             this.liberateToolStripMenuItem.Name = "liberateToolStripMenuItem";
             this.liberateToolStripMenuItem.Size = new System.Drawing.Size(61, 20);
@@ -269,6 +271,14 @@
             this.convertAllM4bToMp3ToolStripMenuItem.Size = new System.Drawing.Size(293, 22);
             this.convertAllM4bToMp3ToolStripMenuItem.Text = "Convert all &M4b to Mp3 [Long-running]...";
             this.convertAllM4bToMp3ToolStripMenuItem.Click += new System.EventHandler(this.convertAllM4bToMp3ToolStripMenuItem_Click);
+            // 
+            // saveAllWishlistInfoToolStripMenuItem
+            // 
+            this.saveAllWishlistInfoToolStripMenuItem.FormatText = "Save all &wishlist info: {0}";
+            this.saveAllWishlistInfoToolStripMenuItem.Name = "saveAllWishlistInfoToolStripMenuItem";
+            this.saveAllWishlistInfoToolStripMenuItem.Size = new System.Drawing.Size(293, 22);
+            this.saveAllWishlistInfoToolStripMenuItem.Text = "Save all &wishlist info: {0}";
+            this.saveAllWishlistInfoToolStripMenuItem.Click += new System.EventHandler(this.saveAllWishlistInfoToolStripMenuItem_Click);
             // 
             // liberateVisibleToolStripMenuItem_LiberateMenu
             // 
@@ -787,6 +797,7 @@
 		private System.Windows.Forms.ToolStripMenuItem exportToolStripMenuItem;
 		private System.Windows.Forms.ToolStripMenuItem exportLibraryToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem convertAllM4bToMp3ToolStripMenuItem;
+        private LibationWinForms.FormattableToolStripMenuItem saveAllWishlistInfoToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem removeLibraryBooksToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem removeAllAccountsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem removeSomeAccountsToolStripMenuItem;

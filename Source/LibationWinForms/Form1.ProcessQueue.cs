@@ -30,7 +30,7 @@ public partial class Form1
 		{
 			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
 			{
-				await SaveWishlistBookAsync(libraryBooks[0]);
+				await HandleWishlistClickAsync(libraryBooks[0]);
 				return;
 			}
 
@@ -166,11 +166,20 @@ public partial class Form1
 		}
 	}
 
-	private static async Task SaveWishlistBookAsync(LibraryBook libraryBook)
+	private async Task HandleWishlistClickAsync(LibraryBook libraryBook)
 	{
 		try
 		{
-			var directory = await WishlistBookSaver.SaveAsync(libraryBook);
+			var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
+			productsDisplay.RefreshWishlistEntry(libraryBook);
+
+			if (openFolder)
+			{
+				if (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory))
+					MessageBox.Show("Wishlist folder not found" + (string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}"));
+				return;
+			}
+
 			MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
 		}
 		catch (Exception ex)

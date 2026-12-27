@@ -7,7 +7,9 @@ using FileManager;
 using LibationFileManager;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,10 +18,53 @@ namespace FileLiberator;
 
 /// <summary>
 /// Saves a wishlist title's folder, metadata, cover, and optional sample without requesting a DRM audiobook license.
+/// Saved state is the presence of files in the title's folder, not the owned-book liberated status.
 /// </summary>
 public static class WishlistBookSaver
 {
+	public const string SavedMarkerFileName = ".wishlist-saved";
+
 	private static readonly HttpClient SampleClient = new();
+
+	public static bool IsSaved(LibraryBook libraryBook)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+		if (!libraryBook.IsWishList)
+			return false;
+
+		try
+		{
+			var directory = GetSavedDirectory(libraryBook);
+			if (directory is null || !Directory.Exists(directory))
+				return false;
+
+			if (File.Exists(Path.Combine(directory, SavedMarkerFileName)))
+				return true;
+
+			return Directory.EnumerateFiles(directory).Any();
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not check whether wishlist files exist for {@Book}.", libraryBook.LogFriendly());
+			return false;
+		}
+	}
+
+	public static string? GetSavedDirectory(LibraryBook libraryBook)
+	{
+		try
+		{
+			return AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not resolve the wishlist folder for {@Book}.", libraryBook.LogFriendly());
+			return null;
+		}
+	}
+
+	public static IReadOnlyList<LibraryBook> GetUnsavedWishlistBooks(IEnumerable<LibraryBook> libraryBooks)
+		=> libraryBooks.Where(lb => lb.IsWishList && !IsSaved(lb)).ToList();
 
 	public static async Task<string> SaveAsync(LibraryBook libraryBook, CancellationToken cancellationToken = default)
 	{
@@ -37,11 +82,62 @@ public static class WishlistBookSaver
 		await SaveMetadataAsync(libraryBook, destinationDir, item, cancellationToken);
 		SaveCoverArt(libraryBook, destinationDir, cancellationToken);
 		await SaveSampleAsync(libraryBook, destinationDir, item, cancellationToken);
+		File.WriteAllText(Path.Combine(destinationDir, SavedMarkerFileName), libraryBook.Book.AudibleProductId);
 
 		if (libraryBook.IsAudiblePlus)
 			await TryAddPlusTitleToLibraryAsync(libraryBook, api);
 
 		return destinationDir;
+	}
+
+	public static async Task<int> SaveAllUnsavedAsync(IEnumerable<LibraryBook> libraryBooks, CancellationToken cancellationToken = default)
+	{
+		var unsaved = GetUnsavedWishlistBooks(libraryBooks);
+		var saved = 0;
+		foreach (var libraryBook in unsaved)
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			try
+			{
+				await SaveAsync(libraryBook, cancellationToken);
+				saved++;
+			}
+			catch (Exception ex) when (ex is not OperationCanceledException)
+			{
+				Serilog.Log.Logger.Error(ex, "Could not save wishlist files for {@Book}.", libraryBook.LogFriendly());
+			}
+		}
+
+		return saved;
+	}
+
+	/// <summary>
+	/// Clicking a saved wishlist title opens its folder. Unsaved titles are saved. Plus titles that are
+	/// still on the wishlist also retry adding themselves to the Audible library.
+	/// </summary>
+	public static async Task<(bool OpenFolder, string? Directory)> HandleClickAsync(LibraryBook libraryBook, CancellationToken cancellationToken = default)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		if (IsSaved(libraryBook))
+		{
+			if (libraryBook.IsAudiblePlus)
+			{
+				try
+				{
+					var api = await libraryBook.GetApiAsync();
+					await TryAddPlusTitleToLibraryAsync(libraryBook, api);
+				}
+				catch (Exception ex)
+				{
+					Serilog.Log.Logger.Warning(ex, "Could not add saved wishlist Plus title {@Book} to the Audible library.", libraryBook.LogFriendly());
+				}
+			}
+
+			return (true, GetSavedDirectory(libraryBook));
+		}
+
+		return (false, await SaveAsync(libraryBook, cancellationToken));
 	}
 
 	private static async Task SaveMetadataAsync(LibraryBook libraryBook, string destinationDir, AudibleApi.Common.Item? item, CancellationToken cancellationToken)
@@ -135,7 +231,7 @@ public static class WishlistBookSaver
 
 			if (item is null)
 			{
-				Serilog.Log.Logger.Warning("Added wishlist Plus title {@Book} to the Audible library, but /1.0/library did not return it yet.", libraryBook.LogFriendly());
+				Serilog.Log.Logger.Warning("Added wishlist Plus title {@Book} to the Audible library, but the library has not listed it yet.", libraryBook.LogFriendly());
 				return;
 			}
 

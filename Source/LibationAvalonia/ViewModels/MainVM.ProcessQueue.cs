@@ -38,7 +38,7 @@ partial class MainVM
 		{
 			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
 			{
-				await SaveWishlistBookAsync(libraryBooks[0]);
+				await HandleWishlistClickAsync(libraryBooks[0]);
 				return;
 			}
 
@@ -111,11 +111,20 @@ partial class MainVM
 
 	public void ToggleQueueHideBtn() => setQueueCollapseState(QueueOpen);
 
-	private static async Task SaveWishlistBookAsync(LibraryBook libraryBook)
+	private async Task HandleWishlistClickAsync(LibraryBook libraryBook)
 	{
 		try
 		{
-			var directory = await WishlistBookSaver.SaveAsync(libraryBook);
+			var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
+			RefreshWishlistEntry(libraryBook);
+
+			if (openFolder)
+			{
+				if (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory))
+					await MessageBox.Show("Wishlist folder not found" + (string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}"));
+				return;
+			}
+
 			await MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
 		}
 		catch (Exception ex)
@@ -123,5 +132,11 @@ partial class MainVM
 			Serilog.Log.Logger.Error(ex, "Could not save wishlist files for {libraryBook}", libraryBook);
 			await MessageBox.Show($"Could not save wishlist files.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
+	}
+
+	private void RefreshWishlistEntry(LibraryBook libraryBook)
+	{
+		var entry = ProductsDisplay.FindBookEntry(libraryBook.Book.AudibleProductId);
+		entry?.Liberate?.Invalidate(nameof(LibationUiBase.GridView.EntryStatus.ButtonImage), nameof(LibationUiBase.GridView.EntryStatus.ToolTip));
 	}
 }

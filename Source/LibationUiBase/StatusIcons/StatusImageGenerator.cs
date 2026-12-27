@@ -75,7 +75,18 @@ public static class StatusImageGenerator
 			{
 				var bookmark = ParsePath(LiberateIconGeometry.WishlistBookmark);
 				var size = MoveToOrigin(bookmark);
-				layers.Add((bookmark, descriptor.IsPlus ? palette.PlusBadge : palette.IconFill));
+				layers.Add((bookmark, descriptor.IsSaved ? palette.Green : palette.Red));
+				if (descriptor.IsPlus)
+				{
+					var badgeRadius = LiberateIconGeometry.PlusBadgeDiameter / 2;
+					var badgeCenterX = size.Width - badgeRadius;
+					var badgeCenterY = badgeRadius;
+					var badge = new SKPath();
+					badge.AddCircle(badgeCenterX, badgeCenterY, badgeRadius);
+					layers.Add((badge, palette.PlusBadge));
+					layers.Add((PlusGlyph(badgeCenterX, badgeCenterY), palette.PlusBadgeGlyph));
+					size = new SKSize(MathF.Max(size.Width, badgeCenterX + badgeRadius), MathF.Max(size.Height, badgeCenterY + badgeRadius));
+				}
 				return (layers, size);
 			}
 

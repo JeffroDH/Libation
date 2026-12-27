@@ -357,6 +357,8 @@ public static class LibraryCommands
 			}
 			book.SetIncludedUntil(importItem.DtoItem.GetExpirationDate());
 			book.SetIsAudiblePlus(importItem.DtoItem.IsAyce is true);
+			if (book.IsWishList)
+				book.Book.UserDefinedItem.BookStatus = LiberatedStatus.NotLiberated;
 			book.IsWishList = false;
 		});
 	}
