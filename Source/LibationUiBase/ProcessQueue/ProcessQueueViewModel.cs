@@ -247,6 +247,21 @@ public class ProcessQueueViewModel : ReactiveObject
 		if (!await IsBooksDirectoryValidAsync(config))
 			return false;
 
+		try
+		{
+			WishlistBookSaver.EnsurePreviewFolderAvailable();
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Preview save not queued: the preview folder is not available.");
+			await MessageBoxBase.Show(
+				ex.Message + "\n\nChoose a folder that is available, or leave the preview folder empty to save preview files in the Books folder.",
+				"Preview folder unavailable",
+				MessageBoxButtons.OK,
+				MessageBoxIcon.Error);
+			return false;
+		}
+
 		var unsaved = WishlistBookSaver.GetUnsavedWishlistBooks(libraryBooks)
 			.Where(lb => WishlistBookSaver.ShouldSavePreviewNow(lb))
 			.ToArray();

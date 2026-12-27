@@ -446,6 +446,9 @@ public partial class Configuration
 	[Description("Automatically add Audible Plus wishlist titles to your library? When checked, Plus titles on your wishlist are added so they can be downloaded like other Plus books. Titles that cannot be added stay on the wishlist.")]
 	public bool AutoAddPlusWishlistBooks { get => GetNonString(defaultValue: false); set => SetNonString(value); }
 
+	[Description("Save preview info to this folder. Leave empty to save preview files in the Books folder. Full audiobook downloads still go to the Books folder.")]
+	public string? WishlistPreviewFolder { get => GetString(); set => SetString(string.IsNullOrWhiteSpace(value) ? null : value.Trim()); }
+
 	[Description("Download episodes? (eg: podcasts). When unchecked, episodes already in Libation will not be downloaded.")]
 	public bool DownloadEpisodes { get => GetNonString(defaultValue: true); set => SetNonString(value); }
 

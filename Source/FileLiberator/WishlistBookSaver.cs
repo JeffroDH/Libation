@@ -82,7 +82,7 @@ public static class WishlistBookSaver
 	{
 		try
 		{
-			return AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
+			return AudibleFileStorage.Audio.GetPreviewDestinationDirectory(libraryBook, Configuration.Instance);
 		}
 		catch (Exception ex)
 		{
@@ -90,6 +90,13 @@ public static class WishlistBookSaver
 			return null;
 		}
 	}
+
+	/// <summary>
+	/// Throws when a separate preview folder is configured but cannot be used. Does not fall back
+	/// to the Books folder.
+	/// </summary>
+	public static void EnsurePreviewFolderAvailable()
+		=> AudioFileStorageExt.GetPreviewRootDirectory(Configuration.Instance);
 
 	public static IReadOnlyList<LibraryBook> GetUnsavedWishlistBooks(IEnumerable<LibraryBook> libraryBooks)
 		=> libraryBooks.Where(lb => CanSavePreview(lb) && !IsSaved(lb)).ToList();
@@ -128,8 +135,33 @@ public static class WishlistBookSaver
 		if (!CanSavePreview(current) || IsSaved(current))
 			return false;
 
-		var directory = GetSavedDirectory(current);
-		return directory is null || !FolderHasFullAudiobook(directory);
+		var previewDirectory = GetSavedDirectory(current);
+		if (FolderHasFullAudiobook(previewDirectory))
+			return false;
+
+		try
+		{
+			var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(current, Configuration.Instance);
+			return !FolderHasFullAudiobook(booksDirectory);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not inspect the Books folder for {@Book}.", current.LogFriendly());
+			return true;
+		}
+	}
+
+	private static bool BooksFolderHasFullAudiobook(LibraryBook libraryBook)
+	{
+		try
+		{
+			return FolderHasFullAudiobook(AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance));
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not inspect the Books folder for {@Book}.", libraryBook.LogFriendly());
+			return false;
+		}
 	}
 
 	public static bool FolderHasFullAudiobook(string? directory)
@@ -197,8 +229,9 @@ public static class WishlistBookSaver
 		if (!CanSavePreview(libraryBook))
 			throw new InvalidOperationException("Only wishlist titles and unavailable Plus titles can be saved with the preview action.");
 
-		var destinationDir = AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
-		if (!ShouldSavePreviewNow(libraryBook) || FolderHasFullAudiobook(destinationDir))
+		EnsurePreviewFolderAvailable();
+		var destinationDir = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(libraryBook, Configuration.Instance);
+		if (!ShouldSavePreviewNow(libraryBook) || FolderHasFullAudiobook(destinationDir) || BooksFolderHasFullAudiobook(libraryBook))
 		{
 			Serilog.Log.Logger.Information("Skipping preview save for {@Book}: it is no longer eligible, already saved, or already has a full audiobook.", libraryBook.LogFriendly());
 			return destinationDir;
@@ -210,10 +243,13 @@ public static class WishlistBookSaver
 		var item = await api.GetCatalogProductAsync(libraryBook.Book.AudibleProductId, CatalogOptions.ResponseGroupOptions.ALL_OPTIONS);
 
 		libraryBook = RefreshLibraryBook(libraryBook);
-		if (!CanSavePreview(libraryBook) || IsSaved(libraryBook) || FolderHasFullAudiobook(destinationDir))
+		if (!CanSavePreview(libraryBook) || IsSaved(libraryBook) || FolderHasFullAudiobook(destinationDir) || BooksFolderHasFullAudiobook(libraryBook))
 		{
-			if (FolderHasFullAudiobook(destinationDir) || !CanSavePreview(libraryBook))
+			if (FolderHasFullAudiobook(destinationDir) || BooksFolderHasFullAudiobook(libraryBook))
+			{
 				CleanupPreviewArtifacts(libraryBook, destinationDir);
+				RemoveSeparatePreviewFiles(libraryBook);
+			}
 			Serilog.Log.Logger.Information("Skipping preview save for {@Book}: it is no longer eligible, already saved, or a full audiobook arrived while preview files were being fetched.", libraryBook.LogFriendly());
 			return destinationDir;
 		}
@@ -222,9 +258,13 @@ public static class WishlistBookSaver
 		SaveCoverArt(libraryBook, destinationDir, cancellationToken);
 		await SaveSampleAsync(libraryBook, destinationDir, item, cancellationToken);
 
-		if (FolderHasFullAudiobook(destinationDir) || !CanSavePreview(RefreshLibraryBook(libraryBook)))
+		if (FolderHasFullAudiobook(destinationDir) || BooksFolderHasFullAudiobook(libraryBook) || !CanSavePreview(RefreshLibraryBook(libraryBook)))
 		{
-			CleanupPreviewArtifacts(libraryBook, destinationDir);
+			if (FolderHasFullAudiobook(destinationDir) || BooksFolderHasFullAudiobook(libraryBook))
+			{
+				CleanupPreviewArtifacts(libraryBook, destinationDir);
+				RemoveSeparatePreviewFiles(libraryBook);
+			}
 			return destinationDir;
 		}
 
@@ -474,6 +514,121 @@ public static class WishlistBookSaver
 			}
 		}
 	}
+
+	/// <summary>
+	/// After a full download, delete Libation's preview files from the separate preview folder and
+	/// remove empty folders that leaves behind. Never touches the preview root or anything outside
+	/// this book's preview folder.
+	/// </summary>
+	public static void RemoveSeparatePreviewFiles(LibraryBook libraryBook)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		if (!AudioFileStorageExt.UsesSeparatePreviewFolder())
+			return;
+
+		string previewRoot;
+		string previewDir;
+		try
+		{
+			previewRoot = AudioFileStorageExt.GetPreviewRootDirectory();
+			previewDir = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(libraryBook);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Warning(ex, "Could not clean preview files for {@Book} because the preview folder is not available.", libraryBook.LogFriendly());
+			return;
+		}
+
+		if (!Directory.Exists(previewDir) || !IsSameOrUnder(previewDir, previewRoot))
+			return;
+
+		foreach (var sample in Directory.EnumerateFiles(previewDir, "*.sample.*"))
+			FileUtility.SaferDelete(sample);
+
+		var marker = Path.Combine(previewDir, SavedMarkerFileName);
+		if (File.Exists(marker))
+			FileUtility.SaferDelete(marker);
+
+		DeleteLibationPreviewFile(libraryBook, previewDir, ".jpg");
+		DeleteLibationPreviewFile(libraryBook, previewDir, ".metadata.json");
+
+		foreach (var metadataPath in Directory.EnumerateFiles(previewDir, "*.metadata.json"))
+		{
+			try
+			{
+				if (HasPreviewTitle(JObject.Parse(File.ReadAllText(metadataPath))))
+					FileUtility.SaferDelete(metadataPath);
+			}
+			catch (Exception ex)
+			{
+				Serilog.Log.Logger.Debug(ex, "Could not inspect {MetadataPath} while removing preview files.", metadataPath);
+			}
+		}
+
+		DeleteEmptyPreviewFolders(previewDir, previewRoot);
+	}
+
+	private static void DeleteLibationPreviewFile(LibraryBook libraryBook, string previewDir, string extension)
+	{
+		try
+		{
+			var canonical = AudibleFileStorage.Audio.GetCustomDirFilename(libraryBook, previewDir, extension, returnFirstExisting: true);
+			if (File.Exists(canonical))
+				FileUtility.SaferDelete(canonical);
+
+			var stem = Path.GetFileNameWithoutExtension(canonical);
+			if (extension.Equals(".metadata.json", StringComparison.OrdinalIgnoreCase))
+				stem = Path.GetFileNameWithoutExtension(stem);
+
+			foreach (var duplicate in Directory.EnumerateFiles(previewDir, $"{stem} (*)*{extension}"))
+				FileUtility.SaferDelete(duplicate);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not delete preview {Extension} files in {Directory}.", extension, previewDir);
+		}
+	}
+
+	private static void DeleteEmptyPreviewFolders(string previewDir, string previewRoot)
+	{
+		var current = Path.GetFullPath(previewDir);
+		var root = Path.GetFullPath(previewRoot);
+
+		while (!string.IsNullOrWhiteSpace(current)
+			&& IsSameOrUnder(current, root)
+			&& !PathsEqual(current, root))
+		{
+			if (!Directory.Exists(current) || Directory.EnumerateFileSystemEntries(current).Any())
+				return;
+
+			try
+			{
+				Directory.Delete(current);
+			}
+			catch (Exception ex)
+			{
+				Serilog.Log.Logger.Debug(ex, "Could not remove empty preview folder {Directory}.", current);
+				return;
+			}
+
+			current = Path.GetDirectoryName(current) ?? "";
+		}
+	}
+
+	private static bool IsSameOrUnder(string path, string root)
+	{
+		var fullPath = Path.GetFullPath(path);
+		var fullRoot = Path.GetFullPath(root);
+		if (PathsEqual(fullPath, fullRoot))
+			return true;
+
+		var prefix = fullRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+		return fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static bool PathsEqual(string left, string right)
+		=> string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
 
 	internal static bool HasPreviewTitle(JObject metadata)
 	{

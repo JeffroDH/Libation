@@ -1,4 +1,5 @@
 using DataLayer;
+using Dinah.Core;
 using Dinah.Core.ErrorHandling;
 using LibationFileManager;
 using System;
@@ -45,6 +46,11 @@ public class SaveWishlistInfo : Processable, IProcessable<SaveWishlistInfo>
 		catch (OperationCanceledException)
 		{
 			return new StatusHandler { "Cancelled" };
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Error(ex, "Could not save preview info for {@Book}.", libraryBook.LogFriendly());
+			return new StatusHandler { ex.Message };
 		}
 		finally
 		{

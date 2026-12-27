@@ -339,6 +339,140 @@ public class WishlistBookSaverTests
 	}
 
 	[TestMethod]
+	public void empty_preview_folder_setting_keeps_saving_under_books()
+	{
+		Configuration.Instance.WishlistPreviewFolder = "";
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+
+		var previewDirectory = WishlistBookSaver.GetSavedDirectory(wish)!;
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(wish, Configuration.Instance);
+
+		Assert.AreEqual(booksDirectory, previewDirectory);
+		StringAssert.StartsWith(previewDirectory, booksDir);
+	}
+
+	[TestMethod]
+	public void a_separate_preview_folder_mirrors_the_books_folder_layout()
+	{
+		var previewRoot = Path.Combine(tempLibationFiles, "Wishlist");
+		Configuration.Instance.WishlistPreviewFolder = previewRoot;
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+
+		var previewDirectory = WishlistBookSaver.GetSavedDirectory(wish)!;
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(wish, Configuration.Instance);
+
+		Assert.AreNotEqual(booksDirectory, previewDirectory);
+		StringAssert.StartsWith(previewDirectory, previewRoot);
+		Assert.AreEqual(
+			Path.GetRelativePath(booksDir, booksDirectory),
+			Path.GetRelativePath(previewRoot, previewDirectory));
+	}
+
+	[TestMethod]
+	public void saved_state_uses_the_separate_preview_folder()
+	{
+		var previewRoot = Path.Combine(tempLibationFiles, "Wishlist");
+		Configuration.Instance.WishlistPreviewFolder = previewRoot;
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(wish, Configuration.Instance);
+		Directory.CreateDirectory(booksDirectory);
+		File.WriteAllText(Path.Combine(booksDirectory, WishlistBookSaver.SavedMarkerFileName), wish.Book.AudibleProductId);
+
+		Assert.IsFalse(WishlistBookSaver.IsSaved(wish));
+
+		var previewDirectory = WishlistBookSaver.GetSavedDirectory(wish)!;
+		Directory.CreateDirectory(previewDirectory);
+		File.WriteAllText(Path.Combine(previewDirectory, WishlistBookSaver.SavedMarkerFileName), wish.Book.AudibleProductId);
+
+		Assert.IsTrue(WishlistBookSaver.IsSaved(wish));
+	}
+
+	[TestMethod]
+	public void an_unavailable_preview_folder_fails_instead_of_falling_back_to_books()
+	{
+		var blocked = Path.Combine(tempLibationFiles, "not-a-folder");
+		File.WriteAllText(blocked, "blocked");
+		Configuration.Instance.WishlistPreviewFolder = blocked;
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+
+		var ex = Assert.ThrowsExactly<InvalidOperationException>(() => WishlistBookSaver.EnsurePreviewFolderAvailable());
+		StringAssert.Contains(ex.Message, "preview folder is not available");
+		Assert.IsNull(WishlistBookSaver.GetSavedDirectory(wish));
+		Assert.IsFalse(Directory.EnumerateFileSystemEntries(booksDir).Any());
+	}
+
+	[TestMethod]
+	public async Task saving_fails_clearly_when_the_separate_preview_folder_is_unavailable()
+	{
+		var blocked = Path.Combine(tempLibationFiles, "not-a-folder");
+		File.WriteAllText(blocked, "blocked");
+		Configuration.Instance.WishlistPreviewFolder = blocked;
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+
+		var processable = SaveWishlistInfo.Create(Configuration.Instance);
+		var status = await processable.ProcessAsync(wish);
+
+		Assert.IsFalse(status.IsSuccess);
+		StringAssert.Contains(string.Join(" ", status.Errors), "preview folder is not available");
+		Assert.IsFalse(Directory.EnumerateFileSystemEntries(booksDir).Any());
+	}
+
+	[TestMethod]
+	public void full_download_removes_only_libation_preview_files_from_the_separate_folder()
+	{
+		var previewRoot = Path.Combine(tempLibationFiles, "Wishlist");
+		Configuration.Instance.WishlistPreviewFolder = previewRoot;
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var previewDirectory = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(book, Configuration.Instance);
+		Directory.CreateDirectory(previewDirectory);
+
+		var cover = AudibleFileStorage.Audio.GetCustomDirFilename(book, previewDirectory, ".jpg", returnFirstExisting: true);
+		var metadata = AudibleFileStorage.Audio.GetCustomDirFilename(book, previewDirectory, ".metadata.json", returnFirstExisting: true);
+		var sample = Path.Combine(previewDirectory, "The Hobbit.sample.mp3");
+		var marker = Path.Combine(previewDirectory, WishlistBookSaver.SavedMarkerFileName);
+		var unrelated = Path.Combine(previewDirectory, "notes.txt");
+		var sibling = Path.Combine(previewRoot, "other-book");
+		Directory.CreateDirectory(sibling);
+		File.WriteAllText(Path.Combine(sibling, "keep.txt"), "sibling");
+		File.WriteAllBytes(cover, [0xFF, 0xD8]);
+		File.WriteAllText(metadata, """{"title":"Preview: The Hobbit"}""");
+		File.WriteAllBytes(sample, [0xFF, 0xFB]);
+		File.WriteAllText(marker, book.Book.AudibleProductId);
+		File.WriteAllText(unrelated, "keep me");
+
+		WishlistBookSaver.RemoveSeparatePreviewFiles(book);
+
+		Assert.IsFalse(File.Exists(cover));
+		Assert.IsFalse(File.Exists(metadata));
+		Assert.IsFalse(File.Exists(sample));
+		Assert.IsFalse(File.Exists(marker));
+		Assert.IsTrue(File.Exists(unrelated));
+		Assert.AreEqual("keep me", File.ReadAllText(unrelated));
+		Assert.IsTrue(Directory.Exists(previewDirectory));
+		Assert.IsTrue(File.Exists(Path.Combine(sibling, "keep.txt")));
+		Assert.IsTrue(Directory.Exists(previewRoot));
+	}
+
+	[TestMethod]
+	public void full_download_removes_empty_preview_folders_but_not_the_preview_root()
+	{
+		var previewRoot = Path.Combine(tempLibationFiles, "Wishlist");
+		Configuration.Instance.WishlistPreviewFolder = previewRoot;
+		Configuration.Instance.FolderTemplate = "<author>/<title> [<id>]";
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var previewDirectory = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(book, Configuration.Instance);
+		Directory.CreateDirectory(previewDirectory);
+		File.WriteAllText(Path.Combine(previewDirectory, WishlistBookSaver.SavedMarkerFileName), book.Book.AudibleProductId);
+		File.WriteAllBytes(AudibleFileStorage.Audio.GetCustomDirFilename(book, previewDirectory, ".jpg", returnFirstExisting: true), [0xFF, 0xD8]);
+
+		WishlistBookSaver.RemoveSeparatePreviewFiles(book);
+
+		Assert.IsFalse(Directory.Exists(previewDirectory));
+		Assert.IsTrue(Directory.Exists(previewRoot));
+		Assert.IsFalse(Directory.EnumerateDirectories(previewRoot).Any());
+	}
+
+	[TestMethod]
 	public void former_plus_preview_save_does_not_treat_the_title_as_wishlist()
 	{
 		Configuration.Instance.ScanWishlist = true;

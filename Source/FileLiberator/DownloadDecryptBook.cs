@@ -123,6 +123,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 				Task.Run(() => DownloadMetadataAsync(api, finalStorageDir, downloadOptions, replaceWishlistFiles, cancellationToken)));
 
 			WishlistBookSaver.CleanupPreviewArtifacts(libraryBook, finalStorageDir);
+			WishlistBookSaver.RemoveSeparatePreviewFiles(libraryBook);
 
 			audioMovedToBooks = true;
 
