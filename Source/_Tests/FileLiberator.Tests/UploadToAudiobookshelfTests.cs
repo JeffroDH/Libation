@@ -50,15 +50,38 @@ public class UploadToAudiobookshelfTests
 		return config;
 	}
 
+	private static Configuration ConfiguredForPodcastUploads()
+	{
+		var config = ConfiguredForAudiobookshelf();
+		config.AudiobookshelfPodcastLibraryId = "podcast-library-id";
+		config.AudiobookshelfPodcastFolderId = "podcast-folder-id";
+		return config;
+	}
+
 	private static LibraryBook LibraryBookWith(LiberatedStatus bookStatus, string asin = "B0TEST0001")
+		=> LibraryBookWith(bookStatus, ContentType.Product, asin);
+
+	private static LibraryBook EpisodeWithShow(string? showName, string asin = "B0EPISODE1")
+	{
+		var episode = LibraryBookWith(LiberatedStatus.Liberated, ContentType.Episode, asin, "Episode Title", "Episode Subtitle");
+		episode.Book.UpsertSeries(new Series(new AudibleSeriesId("SHOW1"), showName), "1");
+		return episode;
+	}
+
+	private static LibraryBook LibraryBookWith(
+		LiberatedStatus bookStatus,
+		ContentType contentType,
+		string asin,
+		string title = "Test Title",
+		string subtitle = "Test Subtitle")
 	{
 		var book = new Book(
 			new AudibleProductId(asin),
-			"Test Title",
-			"Test Subtitle",
+			title,
+			subtitle,
 			"Test Description",
 			600,
-			ContentType.Product,
+			contentType,
 			[new Contributor("Test Author")],
 			[new Contributor("Test Narrator")],
 			"us");
@@ -334,6 +357,111 @@ public class UploadToAudiobookshelfTests
 		var booksDirectory = Path.Combine(Path.GetTempPath(), $"libation-test-{Guid.NewGuid():N}");
 		Directory.CreateDirectory(booksDirectory);
 		return booksDirectory;
+	}
+
+	[TestMethod]
+	public void Podcast_library_settings_default_empty_and_round_trip()
+	{
+		var config = ConfiguredForAudiobookshelf();
+		Assert.IsTrue(string.IsNullOrEmpty(config.AudiobookshelfPodcastLibraryId));
+		Assert.IsTrue(string.IsNullOrEmpty(config.AudiobookshelfPodcastFolderId));
+
+		config.AudiobookshelfPodcastLibraryId = "podcast-library-id";
+		config.AudiobookshelfPodcastFolderId = "podcast-folder-id";
+		var copy = config.CreateEphemeralCopy();
+		Assert.AreEqual("podcast-library-id", copy.AudiobookshelfPodcastLibraryId);
+		Assert.AreEqual("podcast-folder-id", copy.AudiobookshelfPodcastFolderId);
+	}
+
+	[TestMethod]
+	public void ResolveUploadDestination_sends_regular_books_to_the_book_library()
+	{
+		var config = ConfiguredForPodcastUploads();
+		var book = LibraryBookWith(LiberatedStatus.Liberated).Book;
+
+		var destination = UploadToAudiobookshelf.ResolveUploadDestination(book, config);
+
+		Assert.AreEqual("test-library-id", destination.LibraryId);
+		Assert.AreEqual("test-folder-id", destination.FolderId);
+		Assert.IsFalse(destination.IsPodcast);
+	}
+
+	[TestMethod]
+	public void ResolveUploadDestination_sends_episodes_to_the_podcast_library_when_both_settings_are_set()
+	{
+		var config = ConfiguredForPodcastUploads();
+		var episode = EpisodeWithShow("My Show");
+
+		var destination = UploadToAudiobookshelf.ResolveUploadDestination(episode.Book, config);
+
+		Assert.AreEqual("podcast-library-id", destination.LibraryId);
+		Assert.AreEqual("podcast-folder-id", destination.FolderId);
+		Assert.IsTrue(destination.IsPodcast);
+	}
+
+	[TestMethod]
+	public void ResolveUploadDestination_falls_back_to_the_book_library_when_podcast_settings_are_unset()
+	{
+		var config = ConfiguredForAudiobookshelf();
+		var episode = EpisodeWithShow("My Show");
+
+		var destination = UploadToAudiobookshelf.ResolveUploadDestination(episode.Book, config);
+
+		Assert.AreEqual("test-library-id", destination.LibraryId);
+		Assert.AreEqual("test-folder-id", destination.FolderId);
+		Assert.IsFalse(destination.IsPodcast);
+	}
+
+	[TestMethod]
+	[DataRow("podcast-library-id", null)]
+	[DataRow(null, "podcast-folder-id")]
+	[DataRow("podcast-library-id", " ")]
+	public void ResolveUploadDestination_falls_back_when_only_one_podcast_setting_is_set(string? libraryId, string? folderId)
+	{
+		var config = ConfiguredForAudiobookshelf();
+		config.AudiobookshelfPodcastLibraryId = libraryId;
+		config.AudiobookshelfPodcastFolderId = folderId;
+		var episode = EpisodeWithShow("My Show");
+
+		var destination = UploadToAudiobookshelf.ResolveUploadDestination(episode.Book, config);
+
+		Assert.AreEqual("test-library-id", destination.LibraryId);
+		Assert.AreEqual("test-folder-id", destination.FolderId);
+		Assert.IsFalse(destination.IsPodcast);
+	}
+
+	[TestMethod]
+	public void ResolvePodcastShowTitle_uses_the_single_series_name()
+	{
+		var episode = EpisodeWithShow("The Daily Show");
+
+		UploadToAudiobookshelf.ResolvePodcastShowTitle(episode.Book).Should().Be("The Daily Show");
+	}
+
+	[TestMethod]
+	public void ResolvePodcastShowTitle_uses_the_single_non_empty_series_name_when_another_link_is_unnamed()
+	{
+		var episode = EpisodeWithShow(null);
+		episode.Book.UpsertSeries(new Series(new AudibleSeriesId("SHOW2"), "Named Show"), "2");
+
+		UploadToAudiobookshelf.ResolvePodcastShowTitle(episode.Book).Should().Be("Named Show");
+	}
+
+	[TestMethod]
+	public void ResolvePodcastShowTitle_falls_back_to_the_episode_title_when_no_series_name_is_found()
+	{
+		var episode = EpisodeWithShow(null);
+
+		UploadToAudiobookshelf.ResolvePodcastShowTitle(episode.Book).Should().Be(episode.Book.TitleWithSubtitle);
+	}
+
+	[TestMethod]
+	public void ResolvePodcastShowTitle_falls_back_when_multiple_series_names_are_present()
+	{
+		var episode = EpisodeWithShow("Show A");
+		episode.Book.UpsertSeries(new Series(new AudibleSeriesId("SHOWB"), "Show B"), "2");
+
+		UploadToAudiobookshelf.ResolvePodcastShowTitle(episode.Book).Should().Be(episode.Book.TitleWithSubtitle);
 	}
 
 	[TestMethod]

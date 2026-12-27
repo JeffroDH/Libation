@@ -263,6 +263,8 @@ public class ConversionSettingsTransferTests
 		config.AudiobookshelfApiToken = "secret-abs-token";
 		config.AudiobookshelfLibraryId = "secret-library-id";
 		config.AudiobookshelfFolderId = "secret-folder-id";
+		config.AudiobookshelfPodcastLibraryId = "secret-podcast-library-id";
+		config.AudiobookshelfPodcastFolderId = "secret-podcast-folder-id";
 		config.ThemeVariant = Configuration.Theme.Dark;
 		config.GridScaleFactor = 1.5f;
 		config.GridFontScaleFactor = 1.25f;
@@ -277,7 +279,8 @@ public class ConversionSettingsTransferTests
 		foreach (var privateValue in new[]
 		{
 			"SecretBooksPath", "SecretTempPath", "secret-abs.invalid", "secret-abs-token",
-			"secret-library-id", "secret-folder-id", "Audiobookshelf", "ThemeVariant", "GridScaleFactor",
+			"secret-library-id", "secret-folder-id", "secret-podcast-library-id", "secret-podcast-folder-id",
+			"Audiobookshelf", "ThemeVariant", "GridScaleFactor",
 			"GridFontScaleFactor", "LogLevel", "OverwriteExisting", "MaxConcurrentDownloads", "DownloadSpeedLimit",
 			"Books", "InProgress", "Account", "Token"
 		})
@@ -289,7 +292,9 @@ public class ConversionSettingsTransferTests
 		{
 			"Books", "InProgress", "OverwriteExisting", "ThemeVariant", "GridScaleFactor", "GridFontScaleFactor",
 			"LogLevel", "AudiobookshelfEnabled", "AudiobookshelfServerUrl", "AudiobookshelfApiToken",
-			"AudiobookshelfLibraryId", "AudiobookshelfFolderId", "MaxConcurrentDownloads", "DownloadSpeedLimit"
+			"AudiobookshelfLibraryId", "AudiobookshelfFolderId",
+			"AudiobookshelfPodcastLibraryId", "AudiobookshelfPodcastFolderId",
+			"MaxConcurrentDownloads", "DownloadSpeedLimit"
 		})
 		{
 			Assert.IsNull(settings[settingName], $"'{settingName}' must not be exported.");

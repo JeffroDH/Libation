@@ -180,6 +180,10 @@ namespace LibationWinForms.Dialogs
 			absLibraryCb = new System.Windows.Forms.ComboBox();
 			absFolderLbl = new System.Windows.Forms.Label();
 			absFolderCb = new System.Windows.Forms.ComboBox();
+			absPodcastLibraryLbl = new System.Windows.Forms.Label();
+			absPodcastLibraryCb = new System.Windows.Forms.ComboBox();
+			absPodcastFolderLbl = new System.Windows.Forms.Label();
+			absPodcastFolderCb = new System.Windows.Forms.ComboBox();
 			badBookGb.SuspendLayout();
 			dailyDownloadLimitGb.SuspendLayout();
 			((System.ComponentModel.ISupportInitialize)dailyDownloadLimitQtyNud).BeginInit();
@@ -1792,6 +1796,10 @@ namespace LibationWinForms.Dialogs
 			tab5Audiobookshelf.Controls.Add(absLibraryCb);
 			tab5Audiobookshelf.Controls.Add(absFolderLbl);
 			tab5Audiobookshelf.Controls.Add(absFolderCb);
+			tab5Audiobookshelf.Controls.Add(absPodcastLibraryLbl);
+			tab5Audiobookshelf.Controls.Add(absPodcastLibraryCb);
+			tab5Audiobookshelf.Controls.Add(absPodcastFolderLbl);
+			tab5Audiobookshelf.Controls.Add(absPodcastFolderCb);
 			tab5Audiobookshelf.Location = new System.Drawing.Point(4, 24);
 			tab5Audiobookshelf.Name = "tab5Audiobookshelf";
 			tab5Audiobookshelf.Padding = new System.Windows.Forms.Padding(3);
@@ -1921,6 +1929,45 @@ namespace LibationWinForms.Dialogs
 			absFolderCb.Name = "absFolderCb";
 			absFolderCb.Size = new System.Drawing.Size(686, 23);
 			absFolderCb.TabIndex = 12;
+			// 
+			// absPodcastLibraryLbl
+			// 
+			absPodcastLibraryLbl.AutoSize = true;
+			absPodcastLibraryLbl.Location = new System.Drawing.Point(6, 226);
+			absPodcastLibraryLbl.Name = "absPodcastLibraryLbl";
+			absPodcastLibraryLbl.Size = new System.Drawing.Size(172, 15);
+			absPodcastLibraryLbl.TabIndex = 13;
+			absPodcastLibraryLbl.Text = "[AudiobookshelfPodcastLibraryId desc]";
+			// 
+			// absPodcastLibraryCb
+			// 
+			absPodcastLibraryCb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			absPodcastLibraryCb.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+			absPodcastLibraryCb.FormattingEnabled = true;
+			absPodcastLibraryCb.Location = new System.Drawing.Point(120, 223);
+			absPodcastLibraryCb.Name = "absPodcastLibraryCb";
+			absPodcastLibraryCb.Size = new System.Drawing.Size(656, 23);
+			absPodcastLibraryCb.TabIndex = 14;
+			absPodcastLibraryCb.SelectedIndexChanged += absPodcastLibraryCb_SelectedIndexChanged;
+			// 
+			// absPodcastFolderLbl
+			// 
+			absPodcastFolderLbl.AutoSize = true;
+			absPodcastFolderLbl.Location = new System.Drawing.Point(6, 256);
+			absPodcastFolderLbl.Name = "absPodcastFolderLbl";
+			absPodcastFolderLbl.Size = new System.Drawing.Size(169, 15);
+			absPodcastFolderLbl.TabIndex = 15;
+			absPodcastFolderLbl.Text = "[AudiobookshelfPodcastFolderId desc]";
+			// 
+			// absPodcastFolderCb
+			// 
+			absPodcastFolderCb.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+			absPodcastFolderCb.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+			absPodcastFolderCb.FormattingEnabled = true;
+			absPodcastFolderCb.Location = new System.Drawing.Point(120, 253);
+			absPodcastFolderCb.Name = "absPodcastFolderCb";
+			absPodcastFolderCb.Size = new System.Drawing.Size(656, 23);
+			absPodcastFolderCb.TabIndex = 16;
 			// 
 			// SettingsDialog
 			// 
@@ -2134,6 +2181,10 @@ namespace LibationWinForms.Dialogs
 		private System.Windows.Forms.ComboBox absLibraryCb;
 		private System.Windows.Forms.Label absFolderLbl;
 		private System.Windows.Forms.ComboBox absFolderCb;
+		private System.Windows.Forms.Label absPodcastLibraryLbl;
+		private System.Windows.Forms.ComboBox absPodcastLibraryCb;
+		private System.Windows.Forms.Label absPodcastFolderLbl;
+		private System.Windows.Forms.ComboBox absPodcastFolderCb;
 		private System.Windows.Forms.CheckBox preReleaseCbox;
 		private System.Windows.Forms.GroupBox conversionSettingsGb;
 		private System.Windows.Forms.Label conversionSettingsDescLbl;

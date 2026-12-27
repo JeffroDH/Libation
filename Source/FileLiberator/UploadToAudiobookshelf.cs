@@ -148,9 +148,12 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 
 			OnStatusUpdate($"Uploading {files.Count} file(s) to Audiobookshelf...");
 
-			var title = libraryBook.Book.TitleWithSubtitle;
-			var author = libraryBook.Book.AuthorNames;
-			var series = libraryBook.Book.SeriesNames();
+			var destination = ResolveUploadDestination(libraryBook.Book, Configuration);
+			var title = destination.IsPodcast
+				? ResolvePodcastShowTitle(libraryBook.Book)
+				: libraryBook.Book.TitleWithSubtitle;
+			var author = destination.IsPodcast ? null : libraryBook.Book.AuthorNames;
+			var series = destination.IsPodcast ? null : libraryBook.Book.SeriesNames();
 
 			var progress = new SynchronousProgress<(long bytesSent, long totalBytes)>(p =>
 			{
@@ -163,21 +166,22 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 				});
 			});
 
-			var result = await AudiobookshelfApiService.UploadBookAsync(
+			var upload = await AudiobookshelfApiService.UploadBookAsync(
 				Configuration.AudiobookshelfServerUrl!,
 				Configuration.AudiobookshelfApiToken!,
-				Configuration.AudiobookshelfLibraryId!,
-				Configuration.AudiobookshelfFolderId!,
+				destination.LibraryId,
+				destination.FolderId,
 				title,
 				author,
 				series,
 				files,
 				libraryBook.Book.AudibleProductId,
 				progress,
-				cancellationToken);
+				cancellationToken,
+				destination.IsPodcast);
 			cancellationToken.ThrowIfCancellationRequested();
 
-			if (result == AudiobookshelfApiService.UploadResult.Success)
+			if (upload.Result == AudiobookshelfApiService.UploadResult.Success)
 			{
 				OnStreamingTimeRemaining(TimeSpan.Zero);
 				const string message = "Upload to Audiobookshelf completed successfully";
@@ -185,7 +189,7 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 				OnOutcomeDetermined(UploadOutcome.Uploaded, message);
 				return new StatusHandler();
 			}
-			else if (result == AudiobookshelfApiService.UploadResult.AlreadyExists)
+			else if (upload.Result == AudiobookshelfApiService.UploadResult.AlreadyExists)
 			{
 				const string message = "Book already exists on Audiobookshelf; skipping upload";
 				OnStatusUpdate(message);
@@ -195,11 +199,13 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 			}
 			else
 			{
-				const string message = "Upload to Audiobookshelf failed; book remains liberated on disk";
+				var message = string.IsNullOrWhiteSpace(upload.FailureMessage)
+					? "Upload to Audiobookshelf failed; book remains liberated on disk"
+					: upload.FailureMessage;
 				OnStatusUpdate(message);
 				Serilog.Log.Logger.Error("Audiobookshelf upload failed for {Book}, but continuing as soft-failure", libraryBook.LogFriendly());
 				// Soft-fail: log the error but do not mark the book as failed
-				OnOutcomeDetermined(UploadOutcome.Failed, message + ". See log for details.");
+				OnOutcomeDetermined(UploadOutcome.Failed, message + (message.Contains("See log for details.", StringComparison.Ordinal) ? "" : ". See log for details."));
 				return new StatusHandler();
 			}
 		}
@@ -394,6 +400,68 @@ public class UploadToAudiobookshelf : Processable, IProcessable<UploadToAudioboo
 			.Where(p => p.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
 			.Concat(expectedPath.Contains(productId, StringComparison.OrdinalIgnoreCase) ? [expectedPath] : [])
 			.FirstOrDefault(File.Exists);
+
+	internal readonly record struct UploadDestination(string LibraryId, string FolderId, bool IsPodcast);
+
+	/// <summary>
+	/// Podcast episodes go to the optional podcast library/folder when both are configured.
+	/// Otherwise they use the book library/folder, matching earlier Libation behavior.
+	/// </summary>
+	internal static UploadDestination ResolveUploadDestination(Book book, Configuration config)
+	{
+		ArgumentNullException.ThrowIfNull(book);
+		ArgumentNullException.ThrowIfNull(config);
+
+		var bookLibraryId = config.AudiobookshelfLibraryId ?? "";
+		var bookFolderId = config.AudiobookshelfFolderId ?? "";
+
+		if (!book.IsEpisodeChild())
+			return new UploadDestination(bookLibraryId, bookFolderId, IsPodcast: false);
+
+		var podcastLibraryId = config.AudiobookshelfPodcastLibraryId;
+		var podcastFolderId = config.AudiobookshelfPodcastFolderId;
+		var hasPodcastLibrary = !string.IsNullOrWhiteSpace(podcastLibraryId);
+		var hasPodcastFolder = !string.IsNullOrWhiteSpace(podcastFolderId);
+
+		if (hasPodcastLibrary && hasPodcastFolder)
+			return new UploadDestination(podcastLibraryId!, podcastFolderId!, IsPodcast: true);
+
+		if (hasPodcastLibrary || hasPodcastFolder)
+		{
+			Serilog.Log.Logger.Warning(
+				"Audiobookshelf podcast library and folder must both be set to upload episodes to a podcast library. Falling back to the book library/folder for {Asin}.",
+				book.AudibleProductId);
+		}
+
+		return new UploadDestination(bookLibraryId, bookFolderId, IsPodcast: false);
+	}
+
+	/// <summary>
+	/// Audiobookshelf places a podcast upload at <c>&lt;folder&gt;/&lt;sanitizedTitle&gt;/</c>, so the title
+	/// must be the show name rather than the episode title.
+	/// </summary>
+	internal static string ResolvePodcastShowTitle(Book book)
+	{
+		ArgumentNullException.ThrowIfNull(book);
+
+		var seriesLinks = book.SeriesLink.ToList();
+		if (seriesLinks.Count == 1 && !string.IsNullOrWhiteSpace(seriesLinks[0].Series.Name))
+			return seriesLinks[0].Series.Name!;
+
+		var seriesNames = seriesLinks
+			.Select(link => link.Series.Name)
+			.Where(name => !string.IsNullOrWhiteSpace(name))
+			.Distinct(StringComparer.OrdinalIgnoreCase)
+			.ToList();
+		if (seriesNames.Count == 1)
+			return seriesNames[0]!;
+
+		Serilog.Log.Logger.Warning(
+			"No podcast show name found for episode {Asin}; using the episode title '{Title}' for the Audiobookshelf upload.",
+			book.AudibleProductId,
+			book.TitleWithSubtitle);
+		return book.TitleWithSubtitle;
+	}
 
 	public static UploadToAudiobookshelf Create(Configuration config) => new() { Configuration = config };
 	private UploadToAudiobookshelf() { }

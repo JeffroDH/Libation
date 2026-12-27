@@ -20,7 +20,7 @@ Only settings that affect how audiobook files are named and produced:
 
 `Request_xHE_AAC` and `UseWidevine` are included because they select the audio codec/quality. Widevine support depends on the target machine and Audible account: Libation falls back to ADRM when a compatible CDM is unavailable, and the settings dialog may still ask to re-register an account. No account names, device registrations or credentials are exported.
 
-Settings that describe **this machine, person or screen** are deliberately left out: Books and InProgress paths, Libation files location, accounts, authentication tokens, Audiobookshelf server/token/library/folder, window and grid layout, column widths, theme, logging and update checks, download concurrency/limits, import and auto-scan preferences.
+Settings that describe **this machine, person or screen** are deliberately left out: Books and InProgress paths, Libation files location, accounts, authentication tokens, Audiobookshelf server/token/library/folder and podcast library/folder, window and grid layout, column widths, theme, logging and update checks, download concurrency/limits, import and auto-scan preferences.
 
 ## Importing
 

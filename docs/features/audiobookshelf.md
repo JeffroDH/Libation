@@ -10,10 +10,11 @@ Available in Classic (WinForms), Chardonnay (Avalonia), and the CLI `liberate` c
 2. Enable **Automatically upload downloaded books**.
 3. Optionally enable **Include PDFs when uploading to Audiobookshelf** (off by default).
 4. Enter your Audiobookshelf **Server URL** and **API Token** (see below).
-5. Click **Connect / Refresh**. Libation loads your book libraries and folders.
+5. Click **Connect / Refresh**. Libation loads your libraries and folders.
 6. Choose the target **Library** and **Folder**, then save settings.
+7. Optionally choose a **Podcast Library** and **Podcast Folder**. Leave both at **(None)** to keep sending podcast episodes to the book library and folder.
 
-Only libraries with media type `book` are listed (podcast libraries are excluded).
+Book libraries and podcast libraries are listed separately. A server that has only podcast libraries can still connect.
 
 ### Server URL
 
@@ -40,7 +41,7 @@ Libation will try to strip common browser paths (and a trailing `/api`) automati
 
 The API token is stored in Libation's settings. When Libation's token storage is set to encrypted (and the OS secret store is available), the Audiobookshelf token is encrypted the same way as Audible auth tokens. If encryption is not in effect, Settings shows a plaintext warning.
 
-Create an API token in Audiobookshelf under your user account settings (see Audiobookshelf's docs for the current location).
+Create an API token in Audiobookshelf under your user account settings (see Audiobookshelf's docs for the current location). Uploading the first episode of a show needs Upload permission. Adding later episodes to an existing podcast show folder also needs **Update** permission on that token.
 
 ### Connection troubleshooting
 
@@ -53,10 +54,10 @@ Create an API token in Audiobookshelf under your user account settings (see Audi
 When auto-upload is enabled and configured:
 
 1. Libation liberates the book as usual (download and decrypt, then PDF if any).
-2. Libation uploads the liberated audio file(s) to the selected Audiobookshelf library and folder.
+2. Libation uploads the liberated audio file(s) to the selected Audiobookshelf library and folder. Podcast episodes go to the podcast library and folder when both are set; otherwise they use the book library and folder.
 3. If Libation saved cover art for that book, the cover image is included in the upload.
 4. If **Include PDFs when uploading to Audiobookshelf** is enabled, known local PDFs for that book are included.
-5. Title, author, and series from Libation's library data are sent as upload metadata.
+5. For books, title, author, and series from Libation's library data are sent as upload metadata. For podcast episodes uploaded to a podcast library, Libation sends the show name as the title and omits author and series. Audiobookshelf places that upload in `<folder>/<show name>/`.
 
 Upload runs for GUI download/decrypt and for CLI `liberate`. It does **not** run on the separate **Convert to MP3** queue or `libationcli convert` - those paths only convert local files.
 
@@ -113,7 +114,11 @@ Before uploading, Libation searches the target Audiobookshelf library for the bo
 1. **ASIN.** An item with the book's Audible ASIN is the same book, whatever its title on the server. An item with a different ASIN is a different book, even with the same title and author: it is another edition or narration, and Libation uploads yours. Audiobookshelf reads the ASIN from the audio file's tags, which Libation writes, or from an `[ASIN]` in the book's folder name. An ASIN that appears only in a file name is not picked up by Audiobookshelf and is not matched.
 2. **Title and author**, when the server item has no ASIN. The server's title must equal Libation's title, with or without its subtitle, and one author must be the same. Case, accents, punctuation and spacing are ignored, so `R.A. Salvatore` matches `R. A. Salvatore`. A qualifier in brackets at the end of one of the two titles, such as `(Spirit Animals, Book 1)` or `(French Edition)`, is ignored too.
 
-If Audiobookshelf reports that the destination already exists, Libation also skips the upload and continues.
+If Audiobookshelf reports that the destination already exists, Libation also skips the upload and continues. Current Audiobookshelf servers report that as HTTP 409 Conflict; older servers reported HTTP 500 with "already exists". Both are treated as already on the server.
+
+Podcast episode uploads skip the book-library search, because Audiobookshelf's book search does not return podcast matches. Duplicate episodes are detected when the server reports that the destination file already exists.
+
+Adding a second episode to a show folder that already exists requires Audiobookshelf **v2.39.0 or later**. Earlier servers refuse or mishandle that second upload. The API token also needs Update permission for that case.
 
 ## Failures do not fail liberation
 
@@ -130,5 +135,7 @@ This applies to `libationcli abs upload` too: a failed upload never marks a book
 ## Tips
 
 - Point the target folder at the Audiobookshelf library folder you want new titles to land in.
+- To keep podcasts out of the audiobook library, set both Podcast Library and Podcast Folder. If only one of those is set, Libation logs a warning and uploads episodes to the book library and folder.
+- Custom naming templates that omit the episode ASIN from cover, PDF, or audio file names can collide when several episodes share one show folder. Libation appends the episode ASIN to those upload names. Default templates already include the ASIN and are left unchanged.
 - Prefer enabling **Save cover art** in Libation's audio/download settings if you want covers included in the upload.
 - For listening apps and other self-hosted options, see [Now That I've Downloaded My Books, How Can I Listen to Them?](../frequently-asked-questions.md#now-that-ive-downloaded-my-books-how-can-i-listen-to-them).

@@ -17,7 +17,7 @@
 				  IsEnabled="{Binding Enabled}"
 				  Margin="0,0,0,10" />
 
-		<Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+		<Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
 			<!-- Server URL -->
 			<TextBlock Grid.Row="0" Grid.Column="0"
 					   Text="{Binding ServerUrlText}"
@@ -88,10 +88,32 @@
 			<TextBlock Grid.Row="7" Grid.Column="0"
 					   Text="{Binding FolderText}"
 					   VerticalAlignment="Center"
-					   Margin="0,0,10,0" />
+					   Margin="0,0,10,7" />
 			<ComboBox Grid.Row="7" Grid.Column="1"
 					  ItemsSource="{Binding FolderNames}"
 					  SelectedIndex="{Binding SelectedFolderIndex, Mode=TwoWay}"
+					  IsEnabled="{Binding Enabled}"
+					  Margin="0,0,0,7" />
+
+			<!-- Podcast Library -->
+			<TextBlock Grid.Row="8" Grid.Column="0"
+					   Text="{Binding PodcastLibraryText}"
+					   VerticalAlignment="Center"
+					   Margin="0,0,10,7" />
+			<ComboBox Grid.Row="8" Grid.Column="1"
+					  ItemsSource="{Binding PodcastLibraryNames}"
+					  SelectedIndex="{Binding SelectedPodcastLibraryIndex, Mode=TwoWay}"
+					  IsEnabled="{Binding Enabled}"
+					  Margin="0,0,0,7" />
+
+			<!-- Podcast Folder -->
+			<TextBlock Grid.Row="9" Grid.Column="0"
+					   Text="{Binding PodcastFolderText}"
+					   VerticalAlignment="Center"
+					   Margin="0,0,10,0" />
+			<ComboBox Grid.Row="9" Grid.Column="1"
+					  ItemsSource="{Binding PodcastFolderNames}"
+					  SelectedIndex="{Binding SelectedPodcastFolderIndex, Mode=TwoWay}"
 					  IsEnabled="{Binding Enabled}"
 					  Margin="0,0,0,0" />
 		</Grid>

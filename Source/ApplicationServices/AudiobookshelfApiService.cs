@@ -19,6 +19,18 @@ public static class AudiobookshelfApiService
 	public record Folder(string Id, string FullPath);
 	public enum UploadResult { Success, AlreadyExists, Failed }
 
+	/// <summary>Outcome of an Audiobookshelf upload, including a user-facing failure message when one is known.</summary>
+	public sealed record UploadAttempt(UploadResult Result, string? FailureMessage = null);
+
+	public const string PodcastUpdatePermissionFailureMessage
+		= "Adding episodes to an existing podcast show folder requires Update permission on the Audiobookshelf API token.";
+
+	public static bool IsBookLibrary(Library library)
+		=> string.Equals(library.MediaType, "book", StringComparison.OrdinalIgnoreCase);
+
+	public static bool IsPodcastLibrary(Library library)
+		=> string.Equals(library.MediaType, "podcast", StringComparison.OrdinalIgnoreCase);
+
 	/// <summary>
 	/// Audiobookshelf client (browser) route segments. If present in a pasted URL,
 	/// everything from that segment onward is UI path, not part of the API base.
@@ -155,8 +167,8 @@ public static class AudiobookshelfApiService
 				.ToList()))
 			.ToList();
 
-		// Only return libraries with book media type
-		return allLibraries.Where(l => string.Equals(l.MediaType, "book", StringComparison.OrdinalIgnoreCase)).ToList();
+		// Return every library, including podcast libraries, so callers can separate them by media type.
+		return allLibraries;
 	}
 
 	private static HttpRequestException CreateLibrariesFetchException(string normalizedUrl, HttpStatusCode statusCode, string errorBody)
@@ -207,8 +219,9 @@ public static class AudiobookshelfApiService
 		IReadOnlyList<Library> Libraries);
 
 	/// <summary>
-	/// Normalize URL, fetch book libraries, and produce UI status text.
+	/// Normalize URL, fetch libraries, and produce UI status text.
 	/// Callers apply busy-state and bind <see cref="ConnectResult.Libraries"/> to controls.
+	/// Succeeds when the server has any libraries, including podcast-only servers.
 	/// </summary>
 	public static async Task<ConnectResult> ConnectAsync(string? serverUrl, string? apiToken)
 	{
@@ -247,7 +260,7 @@ public static class AudiobookshelfApiService
 			{
 				return new ConnectResult(
 					Success: false,
-					StatusMessage: "No book libraries found. Check your settings.",
+					StatusMessage: "No libraries found. Check your settings.",
 					NormalizedServerUrl: normalizedUrl,
 					ServerUrlAdjusted: urlAdjusted,
 					Libraries: []);
@@ -592,7 +605,32 @@ public static class AudiobookshelfApiService
 		return colonIndex > 0 ? fullTitle[..colonIndex].Trim() : fullTitle;
 	}
 
-	public static async Task<UploadResult> UploadBookAsync(
+	/// <summary>
+	/// Current Audiobookshelf returns HTTP 409 when the destination already exists and overwrite is not set.
+	/// Older servers returned HTTP 500 with "already exists" in the body.
+	/// </summary>
+	internal static bool IsAlreadyExistsUploadResponse(HttpStatusCode statusCode, string? responseBody)
+		=> statusCode == HttpStatusCode.Conflict
+		|| (statusCode == HttpStatusCode.InternalServerError
+			&& (responseBody?.Contains("already exists", StringComparison.OrdinalIgnoreCase) ?? false));
+
+	/// <summary>
+	/// Podcast uploads share one show folder. A file name that does not include the episode ASIN
+	/// (custom cover/PDF/audio templates) would collide with another episode of the same show.
+	/// Default templates already include the ASIN, so those names are left unchanged.
+	/// </summary>
+	internal static string PodcastUploadFileName(string path, string? asin)
+	{
+		var fileName = Path.GetFileName(path);
+		if (string.IsNullOrWhiteSpace(asin) || fileName.Contains(asin, StringComparison.OrdinalIgnoreCase))
+			return fileName;
+
+		var extension = Path.GetExtension(fileName);
+		var stem = Path.GetFileNameWithoutExtension(fileName);
+		return $"{stem} [{asin.Trim()}]{extension}";
+	}
+
+	public static async Task<UploadAttempt> UploadBookAsync(
 		string serverUrl,
 		string apiToken,
 		string libraryId,
@@ -603,27 +641,31 @@ public static class AudiobookshelfApiService
 		IEnumerable<string> filePaths,
 		string? asin = null,
 		IProgress<(long bytesSent, long totalBytes)>? progress = null,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default,
+		bool isPodcast = false)
 	{
 		apiToken = AudiobookshelfTokenStorage.DecryptToken(apiToken) ?? "";
 
-		// Pre-check for existing item
-		try
+		// Podcast library search does not return matches under the book array, so skip the pre-check.
+		if (!isPodcast)
 		{
-			if (await BookExistsAsync(serverUrl, apiToken, libraryId, title, author, asin, cancellationToken))
+			try
 			{
-				Serilog.Log.Logger.Information("Skipping Audiobookshelf upload: book '{Title}' already exists in library {LibraryId}", title, libraryId);
-				return UploadResult.AlreadyExists;
+				if (await BookExistsAsync(serverUrl, apiToken, libraryId, title, author, asin, cancellationToken))
+				{
+					Serilog.Log.Logger.Information("Skipping Audiobookshelf upload: book '{Title}' already exists in library {LibraryId}", title, libraryId);
+					return new UploadAttempt(UploadResult.AlreadyExists);
+				}
 			}
-		}
-		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-		{
-			throw;
-		}
-		catch (Exception ex)
-		{
-			Serilog.Log.Logger.Warning(ex, "Pre-check for existing book on Audiobookshelf failed; will still attempt upload");
-			// Continue to upload attempt below
+			catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+			{
+				throw;
+			}
+			catch (Exception ex)
+			{
+				Serilog.Log.Logger.Warning(ex, "Pre-check for existing book on Audiobookshelf failed; will still attempt upload");
+				// Continue to upload attempt below
+			}
 		}
 
 		cancellationToken.ThrowIfCancellationRequested();
@@ -635,10 +677,14 @@ public static class AudiobookshelfApiService
 		using var form = new MultipartFormDataContent();
 		form.Add(new StringContent(title), "title");
 
-		if (!string.IsNullOrWhiteSpace(author))
-			form.Add(new StringContent(author), "author");
-		if (!string.IsNullOrWhiteSpace(series))
-			form.Add(new StringContent(series), "series");
+		// Audiobookshelf ignores author and series for podcast libraries; omit them so the payload matches.
+		if (!isPodcast)
+		{
+			if (!string.IsNullOrWhiteSpace(author))
+				form.Add(new StringContent(author), "author");
+			if (!string.IsNullOrWhiteSpace(series))
+				form.Add(new StringContent(series), "series");
+		}
 
 		form.Add(new StringContent(libraryId), "library");
 		form.Add(new StringContent(folderId), "folder");
@@ -661,14 +707,15 @@ public static class AudiobookshelfApiService
 			var stream = File.OpenRead(path);
 			var fileContent = new StreamContent(new ProgressStream(stream, OnBytesRead));
 			fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-			form.Add(fileContent, fileIndex.ToString(), Path.GetFileName(path));
+			var uploadName = isPodcast ? PodcastUploadFileName(path, asin) : Path.GetFileName(path);
+			form.Add(fileContent, fileIndex.ToString(), uploadName);
 			fileIndex++;
 		}
 
 		if (fileIndex == 0)
 		{
 			Serilog.Log.Logger.Warning("No audio files found to upload to Audiobookshelf for '{Title}'", title);
-			return UploadResult.Failed;
+			return new UploadAttempt(UploadResult.Failed);
 		}
 
 		var response = await client.PostAsync("api/upload", form, cancellationToken);
@@ -676,20 +723,22 @@ public static class AudiobookshelfApiService
 		if (response.IsSuccessStatusCode)
 		{
 			progress?.Report((totalBytes, totalBytes));
-			return UploadResult.Success;
+			return new UploadAttempt(UploadResult.Success);
 		}
 
 		var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 		Serilog.Log.Logger.Error("Audiobookshelf upload failed for '{Title}' with status {(int)response.StatusCode} ({StatusCode}). Response body: {ResponseBody}",
 			title, (int)response.StatusCode, response.StatusCode, responseBody);
 
-		// Treat "already exists" 500 errors as skip/success
-		if (response.StatusCode == System.Net.HttpStatusCode.InternalServerError
-			&& responseBody.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+		if (IsAlreadyExistsUploadResponse(response.StatusCode, responseBody))
+			return new UploadAttempt(UploadResult.AlreadyExists);
+
+		if (isPodcast && response.StatusCode == HttpStatusCode.Forbidden)
 		{
-			return UploadResult.AlreadyExists;
+			Serilog.Log.Logger.Error("{Message}", PodcastUpdatePermissionFailureMessage);
+			return new UploadAttempt(UploadResult.Failed, PodcastUpdatePermissionFailureMessage);
 		}
 
-		return UploadResult.Failed;
+		return new UploadAttempt(UploadResult.Failed);
 	}
 }
