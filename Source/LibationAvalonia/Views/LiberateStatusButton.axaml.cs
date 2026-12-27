@@ -60,7 +60,9 @@ public partial class LiberateStatusButton : UserControl
 		if (change.Property == ButtonImageProperty)
 			viewModel.ButtonImage = ButtonImage;
 
-		viewModel.IsButtonEnabled = BookStatus is not LiberatedStatus.Error && (!IsUnavailable || (BookStatus is LiberatedStatus.Liberated && PdfStatus is null or LiberatedStatus.Liberated));
+		var canSavePreview = DataContext is LibraryBookEntry entry && entry.Liberate?.CanSavePreview() is true;
+		viewModel.IsButtonEnabled = canSavePreview
+			|| (BookStatus is not LiberatedStatus.Error && (!IsUnavailable || (BookStatus is LiberatedStatus.Liberated && PdfStatus is null or LiberatedStatus.Liberated)));
 
 		base.OnPropertyChanged(change);
 	}

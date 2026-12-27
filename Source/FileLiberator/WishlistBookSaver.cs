@@ -29,10 +29,35 @@ public static class WishlistBookSaver
 
 	private static readonly HttpClient SampleClient = new();
 
+	private static readonly string[] FullAudiobookExtensions = [".m4b", ".mp3", ".m4a", ".aax", ".aaxc", ".ogg", ".flac"];
+
+	/// <summary>Test seam for the live library lookup. Production code leaves this null.</summary>
+	internal static Func<LibraryBook, LibraryBook?>? CurrentLibraryBookLookup { get; set; }
+
+	/// <summary>
+	/// Wishlist titles, and unavailable former Plus library titles that were never downloaded,
+	/// can have metadata, cover, and preview audio saved. Full-book downloads stay blocked
+	/// while those Plus titles are absent.
+	/// </summary>
+	public static bool CanSavePreview(LibraryBook libraryBook)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		if (libraryBook.IsWishList)
+			return true;
+
+		return Configuration.Instance.ScanWishlist
+			&& libraryBook.IsAudiblePlus
+			&& libraryBook.AbsentFromLastScan
+			&& !libraryBook.Book.AudioExists
+			&& libraryBook.Book.UserDefinedItem.BookStatus is LiberatedStatus.NotLiberated
+			&& !AudibleFileStorage.AaxcExists(libraryBook.Book.AudibleProductId);
+	}
+
 	public static bool IsSaved(LibraryBook libraryBook)
 	{
 		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
-		if (!libraryBook.IsWishList)
+		if (!CanSavePreview(libraryBook))
 			return false;
 
 		try
@@ -67,27 +92,145 @@ public static class WishlistBookSaver
 	}
 
 	public static IReadOnlyList<LibraryBook> GetUnsavedWishlistBooks(IEnumerable<LibraryBook> libraryBooks)
-		=> libraryBooks.Where(lb => lb.IsWishList && !IsSaved(lb)).ToList();
+		=> libraryBooks.Where(lb => CanSavePreview(lb) && !IsSaved(lb)).ToList();
+
+	/// <summary>
+	/// Re-reads the book from the library database. Queue snapshots and bulk-save lists can be stale
+	/// by the time a save actually starts.
+	/// </summary>
+	public static LibraryBook RefreshLibraryBook(LibraryBook libraryBook)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		try
+		{
+			var current = CurrentLibraryBookLookup is not null
+				? CurrentLibraryBookLookup(libraryBook)
+				: DbContexts.GetLibraryBook_Flat_NoTracking(libraryBook.Book.AudibleProductId, account: libraryBook.Account);
+			return current ?? libraryBook;
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not refresh {@Book} from the library database.", libraryBook.LogFriendly());
+			return libraryBook;
+		}
+	}
+
+	/// <summary>
+	/// True when a preview save should still run: the live book is eligible, not already saved, and
+	/// its folder does not already hold a full downloaded audiobook.
+	/// </summary>
+	public static bool ShouldSavePreviewNow(LibraryBook libraryBook)
+	{
+		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
+
+		var current = RefreshLibraryBook(libraryBook);
+		if (!CanSavePreview(current) || IsSaved(current))
+			return false;
+
+		var directory = GetSavedDirectory(current);
+		return directory is null || !FolderHasFullAudiobook(directory);
+	}
+
+	public static bool FolderHasFullAudiobook(string? directory)
+	{
+		if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+			return false;
+
+		try
+		{
+			return Directory.EnumerateFiles(directory).Any(IsFullAudiobookFile);
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not inspect {Directory} for a full audiobook.", directory);
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Wishlist cover, metadata, sample, or marker files are still in the folder, so a full download
+	/// should replace those files instead of writing numbered duplicates beside them.
+	/// </summary>
+	public static bool ShouldOverwriteExistingFiles(string? directory)
+	{
+		if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+			return false;
+
+		try
+		{
+			if (File.Exists(Path.Combine(directory, SavedMarkerFileName)))
+				return true;
+
+			if (Directory.EnumerateFiles(directory, "*.sample.*").Any())
+				return true;
+
+			foreach (var metadataPath in Directory.EnumerateFiles(directory, "*.metadata.json"))
+			{
+				try
+				{
+					var metadata = JObject.Parse(File.ReadAllText(metadataPath));
+					if (HasPreviewTitle(metadata))
+						return true;
+				}
+				catch (Exception ex)
+				{
+					Serilog.Log.Logger.Debug(ex, "Could not read {MetadataPath} while looking for preview metadata.", metadataPath);
+				}
+			}
+
+			return false;
+		}
+		catch (Exception ex)
+		{
+			Serilog.Log.Logger.Debug(ex, "Could not inspect {Directory} for wishlist preview files.", directory);
+			return false;
+		}
+	}
 
 	public static async Task<string> SaveAsync(LibraryBook libraryBook, CancellationToken cancellationToken = default)
 	{
 		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
 
-		if (!libraryBook.IsWishList)
-			throw new InvalidOperationException("Only wishlist titles can be saved with the wishlist action.");
+		libraryBook = RefreshLibraryBook(libraryBook);
+
+		if (!CanSavePreview(libraryBook))
+			throw new InvalidOperationException("Only wishlist titles and unavailable Plus titles can be saved with the preview action.");
 
 		var destinationDir = AudibleFileStorage.Audio.GetDestinationDirectory(libraryBook, Configuration.Instance);
+		if (!ShouldSavePreviewNow(libraryBook) || FolderHasFullAudiobook(destinationDir))
+		{
+			Serilog.Log.Logger.Information("Skipping preview save for {@Book}: it is no longer eligible, already saved, or already has a full audiobook.", libraryBook.LogFriendly());
+			return destinationDir;
+		}
+
 		Directory.CreateDirectory(destinationDir);
 
 		var api = await libraryBook.GetApiAsync();
 		var item = await api.GetCatalogProductAsync(libraryBook.Book.AudibleProductId, CatalogOptions.ResponseGroupOptions.ALL_OPTIONS);
 
+		libraryBook = RefreshLibraryBook(libraryBook);
+		if (!CanSavePreview(libraryBook) || IsSaved(libraryBook) || FolderHasFullAudiobook(destinationDir))
+		{
+			if (FolderHasFullAudiobook(destinationDir) || !CanSavePreview(libraryBook))
+				CleanupPreviewArtifacts(libraryBook, destinationDir);
+			Serilog.Log.Logger.Information("Skipping preview save for {@Book}: it is no longer eligible, already saved, or a full audiobook arrived while preview files were being fetched.", libraryBook.LogFriendly());
+			return destinationDir;
+		}
+
 		await SaveMetadataAsync(libraryBook, destinationDir, item, cancellationToken);
 		SaveCoverArt(libraryBook, destinationDir, cancellationToken);
 		await SaveSampleAsync(libraryBook, destinationDir, item, cancellationToken);
+
+		if (FolderHasFullAudiobook(destinationDir) || !CanSavePreview(RefreshLibraryBook(libraryBook)))
+		{
+			CleanupPreviewArtifacts(libraryBook, destinationDir);
+			return destinationDir;
+		}
+
 		File.WriteAllText(Path.Combine(destinationDir, SavedMarkerFileName), libraryBook.Book.AudibleProductId);
 
-		if (libraryBook.IsAudiblePlus)
+		if (libraryBook.IsWishList && libraryBook.IsAudiblePlus)
 			await TryAddPlusTitleToLibraryAsync(libraryBook, api);
 
 		return destinationDir;
@@ -102,7 +245,11 @@ public static class WishlistBookSaver
 			cancellationToken.ThrowIfCancellationRequested();
 			try
 			{
-				await SaveAsync(libraryBook, cancellationToken);
+				var current = RefreshLibraryBook(libraryBook);
+				if (!ShouldSavePreviewNow(current))
+					continue;
+
+				await SaveAsync(current, cancellationToken);
 				saved++;
 			}
 			catch (Exception ex) when (ex is not OperationCanceledException)
@@ -122,9 +269,11 @@ public static class WishlistBookSaver
 	{
 		ArgumentValidator.EnsureNotNull(libraryBook, nameof(libraryBook));
 
-		if (IsSaved(libraryBook))
+		libraryBook = RefreshLibraryBook(libraryBook);
+
+		if (IsSaved(libraryBook) || FolderHasFullAudiobook(GetSavedDirectory(libraryBook)))
 		{
-			if (libraryBook.IsAudiblePlus)
+			if (libraryBook.IsWishList && libraryBook.IsAudiblePlus)
 			{
 				try
 				{
@@ -292,11 +441,30 @@ public static class WishlistBookSaver
 		if (File.Exists(marker))
 			FileUtility.SaferDelete(marker);
 
-		foreach (var metadataPath in Directory.EnumerateFiles(destinationDir, "*.metadata.json"))
+		var metadataFiles = Directory.EnumerateFiles(destinationDir, "*.metadata.json").ToList();
+		var hasNonPreviewMetadata = metadataFiles.Any(path =>
+		{
+			try { return !HasPreviewTitle(JObject.Parse(File.ReadAllText(path))); }
+			catch { return false; }
+		});
+
+		foreach (var metadataPath in metadataFiles)
 		{
 			try
 			{
 				var metadata = JObject.Parse(File.ReadAllText(metadataPath));
+				if (!HasPreviewTitle(metadata))
+					continue;
+
+				// A numbered leftover such as "(2).metadata.json" is a preview file written beside
+				// the real book. Delete that leftover. Keep the canonical file and strip its prefix
+				// so Audiobookshelf sees the real title.
+				if (hasNonPreviewMetadata && IsNumberedDuplicate(metadataPath))
+				{
+					FileUtility.SaferDelete(metadataPath);
+					continue;
+				}
+
 				StripPreviewTitle(metadata);
 				AtomicFileWriter.WriteAllText(metadataPath, metadata.ToString());
 			}
@@ -305,6 +473,37 @@ public static class WishlistBookSaver
 				Serilog.Log.Logger.Warning(ex, "Could not strip the preview title from {MetadataPath}.", metadataPath);
 			}
 		}
+	}
+
+	internal static bool HasPreviewTitle(JObject metadata)
+	{
+		foreach (var name in new[] { "title", "Title" })
+		{
+			if (metadata[name]?.Type == JTokenType.String
+				&& (metadata.Value<string>(name) ?? "").StartsWith(PreviewTitlePrefix, StringComparison.OrdinalIgnoreCase))
+				return true;
+		}
+
+		return false;
+	}
+
+	private static bool IsFullAudiobookFile(string path)
+	{
+		var fileName = Path.GetFileName(path);
+		if (fileName.Contains(".sample.", StringComparison.OrdinalIgnoreCase))
+			return false;
+
+		var extension = Path.GetExtension(path);
+		return FullAudiobookExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+	}
+
+	private static bool IsNumberedDuplicate(string path)
+	{
+		var name = Path.GetFileNameWithoutExtension(path);
+		if (name.EndsWith(".metadata", StringComparison.OrdinalIgnoreCase))
+			name = name[..^".metadata".Length];
+
+		return name.Length > 3 && name[^1] == ')' && name.Contains(" (");
 	}
 
 	private static void TagMp3(string audioPath, string previewTitle)

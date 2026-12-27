@@ -30,7 +30,7 @@ internal class LiberateDataGridViewImageButtonCell : DataGridViewImageButtonCell
 	{
 		if (OwningRow is DataGridViewRow row && row.DataGridView is DataGridView grid && value is EntryStatus status)
 		{
-			if (status.BookStatus is LiberatedStatus.Error || status.IsUnavailable)
+			if ((status.BookStatus is LiberatedStatus.Error || status.IsUnavailable) && !status.CanSavePreview())
 				//Don't paint the button graphic
 				paintParts ^= DataGridViewPaintParts.ContentBackground | DataGridViewPaintParts.ContentForeground | DataGridViewPaintParts.SelectionBackground;
 
@@ -42,7 +42,7 @@ internal class LiberateDataGridViewImageButtonCell : DataGridViewImageButtonCell
 				DrawButtonImage(graphics, buttonImage, cellBounds, StatusImageGenerator.RenderScale);
 			AccessibilityDescription = status.ToolTip;
 
-			if (status.IsUnavailable || status.Opacity < 1)
+			if ((status.IsUnavailable && !status.CanSavePreview()) || status.Opacity < 1)
 				graphics.FillRectangle(DISABLED_GRAY, cellBounds);
 		}
 	}

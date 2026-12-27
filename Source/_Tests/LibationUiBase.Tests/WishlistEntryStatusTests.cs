@@ -63,6 +63,23 @@ public class WishlistEntryStatusTests
 	}
 
 	[TestMethod]
+	public void unavailable_former_plus_tooltip_asks_to_save_preview_when_wishlist_scanning_is_on()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var status = new EntryStatus(FormerPlus("B0PLUS0001"));
+		StringAssert.Contains(status.ToolTip, "Unavailable Plus title");
+		StringAssert.Contains(status.ToolTip, "Click to save metadata and preview");
+	}
+
+	[TestMethod]
+	public void unavailable_former_plus_keeps_the_unavailable_message_when_wishlist_scanning_is_off()
+	{
+		Configuration.Instance.ScanWishlist = false;
+		var status = new EntryStatus(FormerPlus("B0PLUS0001"));
+		StringAssert.Contains(status.ToolTip, "cannot be downloaded");
+	}
+
+	[TestMethod]
 	public void saved_and_unsaved_wishlist_icons_are_different()
 	{
 		var unsaved = StatusImageGenerator.GetPng(LiberateIconDescriptor.ForWishlist(isPlus: false, isSaved: false, isDark: false));
@@ -75,5 +92,17 @@ public class WishlistEntryStatusTests
 		var contributor = Contributor.GetEmpty();
 		var book = new Book(new AudibleProductId(asin), asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
 		return new LibraryBook(book, new DateTime(2026, 8, 15), "account") { IsWishList = true };
+	}
+
+	private static LibraryBook FormerPlus(string asin)
+	{
+		var contributor = Contributor.GetEmpty();
+		var book = new Book(new AudibleProductId(asin), asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
+		return new LibraryBook(book, new DateTime(2026, 8, 15), "account")
+		{
+			IsWishList = false,
+			IsAudiblePlus = true,
+			AbsentFromLastScan = true
+		};
 	}
 }

@@ -30,15 +30,22 @@ partial class MainVM
 	{
 		var collapseState = !Configuration.Instance.GetNonString(defaultValue: true, nameof(QueueOpen));
 		setQueueCollapseState(collapseState);
+		ProcessQueue.ProcessEnd += (_, book) =>
+		{
+			if (!book.IsWishlistSave)
+				return;
+			RefreshWishlistEntry(book.LibraryBook);
+			RefreshWishlistSaveMenu();
+		};
 	}
 
 	public async void LiberateClicked(System.Collections.Generic.IList<LibraryBook> libraryBooks, Configuration config)
 	{
 		try
 		{
-			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
+			if (libraryBooks.Count == 1 && WishlistBookSaver.CanSavePreview(libraryBooks[0]))
 			{
-				await HandleWishlistClickAsync(libraryBooks[0]);
+				await HandleWishlistClickAsync(libraryBooks[0], config);
 				return;
 			}
 
@@ -111,21 +118,23 @@ partial class MainVM
 
 	public void ToggleQueueHideBtn() => setQueueCollapseState(QueueOpen);
 
-	private async Task HandleWishlistClickAsync(LibraryBook libraryBook)
+	private async Task HandleWishlistClickAsync(LibraryBook libraryBook, Configuration config)
 	{
 		try
 		{
-			var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
-			RefreshWishlistEntry(libraryBook);
-
-			if (openFolder)
+			libraryBook = WishlistBookSaver.RefreshLibraryBook(libraryBook);
+			if (WishlistBookSaver.IsSaved(libraryBook) || WishlistBookSaver.FolderHasFullAudiobook(WishlistBookSaver.GetSavedDirectory(libraryBook)))
 			{
-				if (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory))
+				var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
+				RefreshWishlistEntry(libraryBook);
+
+				if (openFolder && (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory)))
 					await MessageBox.Show("Wishlist folder not found" + (string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}"));
 				return;
 			}
 
-			await MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
+			if (await ProcessQueue.QueueSaveWishlistAsync([libraryBook], config))
+				setQueueCollapseState(false);
 		}
 		catch (Exception ex)
 		{

@@ -118,8 +118,8 @@ public class EntryStatus : ReactiveObject, IComparable
 		if (IsSeries)
 			return LiberateIconDescriptor.ForSeries(Expanded, isDark);
 
-		if (isWishList)
-			return LiberateIconDescriptor.ForWishlist(isAudiblePlus, IsWishlistSaved(), isDark);
+		if (CanSavePreview())
+			return LiberateIconDescriptor.ForWishlist(isAudiblePlus || isWishList, IsWishlistSaved(), isDark);
 
 		if (BookStatus == LiberatedStatus.Error)
 			return LiberateIconDescriptor.ForError(isDark);
@@ -149,16 +149,20 @@ public class EntryStatus : ReactiveObject, IComparable
 		if (IsSeries)
 			return Expanded ? "Click to Collapse" : "Click to Expand";
 
-		if (isWishList)
+		if (CanSavePreview())
 		{
 			if (IsWishlistSaved())
-				return isAudiblePlus
-					? "Wishlist (Plus) metadata saved\r\nClick to open folder"
-					: "Wishlist metadata saved\r\nClick to open folder";
+				return isWishList
+					? (isAudiblePlus
+						? "Wishlist (Plus) metadata saved\r\nClick to open folder"
+						: "Wishlist metadata saved\r\nClick to open folder")
+					: "Unavailable Plus metadata saved\r\nClick to open folder";
 
-			return isAudiblePlus
-				? "Wishlist (Plus)\r\nClick to save metadata"
-				: "Wishlist\r\nClick to save metadata";
+			return isWishList
+				? (isAudiblePlus
+					? "Wishlist (Plus)\r\nClick to save metadata"
+					: "Wishlist\r\nClick to save metadata")
+				: "Unavailable Plus title\r\nClick to save metadata and preview";
 		}
 
 		if (IsUnavailable)
@@ -197,6 +201,8 @@ public class EntryStatus : ReactiveObject, IComparable
 
 		return mouseoverText;
 	}
+
+	public bool CanSavePreview() => WishlistBookSaver.CanSavePreview(LibraryBook);
 
 	private bool IsWishlistSaved()
 	{

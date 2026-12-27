@@ -35,6 +35,7 @@ public class WishlistBookSaverTests
 	[TestCleanup]
 	public void Cleanup()
 	{
+		WishlistBookSaver.CurrentLibraryBookLookup = null;
 		Configuration.RestoreSingletonInstance();
 		Environment.SetEnvironmentVariable(LibationFiles.LIBATION_FILES_DIR, null);
 		try { Directory.Delete(tempLibationFiles, recursive: true); }
@@ -93,6 +94,67 @@ public class WishlistBookSaverTests
 		var selected = WishlistBookSaver.GetUnsavedWishlistBooks([owned, unsaved, saved]);
 
 		CollectionAssert.AreEqual(new[] { "B0WISH0001" }, selected.Select(lb => lb.Book.AudibleProductId).ToArray());
+	}
+
+	[TestMethod]
+	public void unavailable_former_plus_titles_qualify_only_when_wishlist_scanning_is_on()
+	{
+		var formerPlus = Book("B0PLUS0001", wishlist: false, plus: true, absent: true);
+		var purchasedAbsent = Book("B0OWNED001", wishlist: false, plus: false, absent: true);
+		var availablePlus = Book("B0PLUS0002", wishlist: false, plus: true, absent: false);
+		var downloadedPlus = Book("B0PLUS0003", wishlist: false, plus: true, absent: true, status: LiberatedStatus.Liberated);
+
+		Configuration.Instance.ScanWishlist = false;
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(formerPlus));
+
+		Configuration.Instance.ScanWishlist = true;
+		Assert.IsTrue(WishlistBookSaver.CanSavePreview(formerPlus));
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(purchasedAbsent));
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(availablePlus));
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(downloadedPlus));
+		Assert.IsFalse(formerPlus.Downloadable);
+		Assert.IsFalse(formerPlus.NeedsBookDownload);
+	}
+
+	[TestMethod]
+	public void bulk_save_includes_unsaved_unavailable_former_plus_titles()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var formerPlus = Book("B0PLUS0001", wishlist: false, plus: true, absent: true);
+		var wish = Book("B0WISH0001", wishlist: true);
+		var owned = Book("B0OWNED001", wishlist: false);
+
+		var selected = WishlistBookSaver.GetUnsavedWishlistBooks([formerPlus, wish, owned]);
+
+		CollectionAssert.AreEquivalent(new[] { "B0PLUS0001", "B0WISH0001" }, selected.Select(lb => lb.Book.AudibleProductId).ToArray());
+	}
+
+	[TestMethod]
+	public async Task clicking_a_saved_unavailable_plus_title_opens_the_folder_instead_of_saving_again()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var formerPlus = Book("B0PLUS0001", wishlist: false, plus: true, absent: true);
+		var directory = WishlistBookSaver.GetSavedDirectory(formerPlus)!;
+		Directory.CreateDirectory(directory);
+		var marker = Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName);
+		File.WriteAllText(marker, "original");
+
+		var (openFolder, openedDirectory) = await WishlistBookSaver.HandleClickAsync(formerPlus);
+
+		Assert.IsTrue(openFolder);
+		Assert.AreEqual(directory, openedDirectory);
+		Assert.AreEqual("original", File.ReadAllText(marker));
+	}
+
+	[TestMethod]
+	public void a_plus_title_that_becomes_available_again_is_a_normal_download()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var returned = Book("B0PLUS0001", wishlist: false, plus: true, absent: false);
+
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(returned));
+		Assert.IsTrue(returned.Downloadable);
+		Assert.IsTrue(returned.NeedsBookDownload);
 	}
 
 	[TestMethod]
@@ -157,10 +219,146 @@ public class WishlistBookSaverTests
 		Assert.AreEqual("The Hobbit", book.Book.Title);
 	}
 
-	private static LibraryBook Book(string asin, bool wishlist, string? title = null)
+	[TestMethod]
+	public void a_stale_wishlist_snapshot_is_skipped_when_the_live_book_is_owned()
+	{
+		var stale = Book("B0BOTH0001", wishlist: true, title: "To Your Scattered Bodies Go");
+		var owned = Book("B0BOTH0001", wishlist: false, title: "To Your Scattered Bodies Go");
+		owned.Book.UserDefinedItem.BookStatus = LiberatedStatus.Liberated;
+		WishlistBookSaver.CurrentLibraryBookLookup = _ => owned;
+
+		Assert.IsFalse(WishlistBookSaver.ShouldSavePreviewNow(stale));
+		Assert.IsFalse(WishlistBookSaver.CanSavePreview(owned));
+	}
+
+	[TestMethod]
+	public void preview_save_is_skipped_when_the_folder_already_holds_a_full_audiobook()
+	{
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+		var directory = WishlistBookSaver.GetSavedDirectory(wish)!;
+		Directory.CreateDirectory(directory);
+		File.WriteAllBytes(Path.Combine(directory, "The Hobbit.m4b"), [0, 1, 2, 3]);
+
+		Assert.IsTrue(WishlistBookSaver.FolderHasFullAudiobook(directory));
+		Assert.IsFalse(WishlistBookSaver.ShouldSavePreviewNow(wish));
+	}
+
+	[TestMethod]
+	public void sample_audio_is_not_treated_as_a_full_audiobook()
+	{
+		var wish = Book("B0WISH0001", wishlist: true, title: "The Hobbit");
+		var directory = WishlistBookSaver.GetSavedDirectory(wish)!;
+		Directory.CreateDirectory(directory);
+		File.WriteAllBytes(Path.Combine(directory, "The Hobbit.sample.mp3"), [0xFF, 0xFB, 0x90, 0x00]);
+
+		Assert.IsFalse(WishlistBookSaver.FolderHasFullAudiobook(directory));
+	}
+
+	[TestMethod]
+	public void wishlist_preview_files_tell_a_full_download_to_overwrite_cover_and_metadata()
+	{
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var directory = WishlistBookSaver.GetSavedDirectory(book)!;
+		Directory.CreateDirectory(directory);
+		File.WriteAllText(Path.Combine(directory, "The Hobbit.metadata.json"), """{"title":"Preview: The Hobbit"}""");
+		File.WriteAllBytes(Path.Combine(directory, "The Hobbit.jpg"), [0xFF, 0xD8]);
+		File.WriteAllText(Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName), book.Book.AudibleProductId);
+
+		Assert.IsTrue(WishlistBookSaver.ShouldOverwriteExistingFiles(directory));
+	}
+
+	[TestMethod]
+	public void full_download_cleanup_deletes_numbered_preview_metadata_and_leaves_unrelated_files()
+	{
+		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
+		var directory = WishlistBookSaver.GetSavedDirectory(book)!;
+		Directory.CreateDirectory(directory);
+
+		var fullMetadata = Path.Combine(directory, "The Hobbit.metadata.json");
+		var previewDuplicate = Path.Combine(directory, "The Hobbit (2).metadata.json");
+		var unrelated = Path.Combine(directory, "notes.txt");
+		var fullBook = Path.Combine(directory, "The Hobbit.m4b");
+		File.WriteAllText(fullMetadata, """{"title":"The Hobbit","Title":"The Hobbit"}""");
+		File.WriteAllText(previewDuplicate, """{"title":"Preview: The Hobbit","Title":"Preview: The Hobbit"}""");
+		File.WriteAllText(unrelated, "keep me");
+		File.WriteAllBytes(fullBook, [0, 1, 2, 3]);
+		File.WriteAllBytes(Path.Combine(directory, "The Hobbit.sample.mp3"), [0xFF, 0xFB]);
+		File.WriteAllText(Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName), book.Book.AudibleProductId);
+
+		WishlistBookSaver.CleanupPreviewArtifacts(book, directory);
+
+		Assert.IsTrue(File.Exists(fullMetadata));
+		Assert.IsFalse(File.Exists(previewDuplicate));
+		Assert.IsTrue(File.Exists(unrelated));
+		Assert.AreEqual("keep me", File.ReadAllText(unrelated));
+		Assert.IsTrue(File.Exists(fullBook));
+		Assert.IsFalse(File.Exists(Path.Combine(directory, "The Hobbit.sample.mp3")));
+		Assert.IsFalse(File.Exists(Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName)));
+		Assert.AreEqual("The Hobbit", JObject.Parse(File.ReadAllText(fullMetadata)).Value<string>("title"));
+	}
+
+	[TestMethod]
+	public async Task queued_preview_save_skips_a_book_that_became_owned_before_it_started()
+	{
+		var stale = Book("B0BOTH0001", wishlist: true, title: "To Your Scattered Bodies Go");
+		var owned = Book("B0BOTH0001", wishlist: false, title: "To Your Scattered Bodies Go");
+		owned.Book.UserDefinedItem.BookStatus = LiberatedStatus.Liberated;
+		WishlistBookSaver.CurrentLibraryBookLookup = _ => owned;
+
+		var directory = WishlistBookSaver.GetSavedDirectory(stale)!;
+		Directory.CreateDirectory(directory);
+		var fullBook = Path.Combine(directory, "To Your Scattered Bodies Go.m4b");
+		File.WriteAllBytes(fullBook, [0, 1, 2, 3]);
+
+		var processable = SaveWishlistInfo.Create(Configuration.Instance);
+		var status = await processable.ProcessAsync(stale);
+
+		Assert.IsTrue(status.IsSuccess);
+		Assert.IsTrue(File.Exists(fullBook));
+		Assert.IsFalse(File.Exists(Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName)));
+		Assert.IsFalse(Directory.EnumerateFiles(directory, "*.sample.*").Any());
+		Assert.IsFalse(Directory.EnumerateFiles(directory, "*(2)*").Any());
+	}
+
+	[TestMethod]
+	public async Task queued_former_plus_save_skips_when_the_title_is_available_again()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var stale = Book("B0PLUS0001", wishlist: false, plus: true, absent: true);
+		var returned = Book("B0PLUS0001", wishlist: false, plus: true, absent: false);
+		WishlistBookSaver.CurrentLibraryBookLookup = _ => returned;
+
+		Assert.IsFalse(WishlistBookSaver.ShouldSavePreviewNow(stale));
+
+		var processable = SaveWishlistInfo.Create(Configuration.Instance);
+		var status = await processable.ProcessAsync(stale);
+
+		Assert.IsTrue(status.IsSuccess);
+		var directory = WishlistBookSaver.GetSavedDirectory(stale);
+		Assert.IsTrue(directory is null || !Directory.Exists(directory) || !File.Exists(Path.Combine(directory, WishlistBookSaver.SavedMarkerFileName)));
+	}
+
+	[TestMethod]
+	public void former_plus_preview_save_does_not_treat_the_title_as_wishlist()
+	{
+		Configuration.Instance.ScanWishlist = true;
+		var formerPlus = Book("B0PLUS0001", wishlist: false, plus: true, absent: true);
+
+		Assert.IsTrue(WishlistBookSaver.CanSavePreview(formerPlus));
+		Assert.IsFalse(formerPlus.IsWishList);
+		Assert.IsFalse(formerPlus.Downloadable);
+	}
+
+	private static LibraryBook Book(string asin, bool wishlist, string? title = null, bool plus = false, bool absent = false, LiberatedStatus status = LiberatedStatus.NotLiberated)
 	{
 		var contributor = Contributor.GetEmpty();
 		var book = new Book(new AudibleProductId(asin), title ?? asin, "", "", 60, ContentType.Product, [contributor], [contributor], "us");
-		return new LibraryBook(book, new DateTime(2026, 8, 15), "account") { IsWishList = wishlist };
+		book.UserDefinedItem.BookStatus = status;
+		return new LibraryBook(book, new DateTime(2026, 8, 15), "account")
+		{
+			IsWishList = wishlist,
+			AbsentFromLastScan = absent,
+			IsAudiblePlus = plus
+		};
 	}
 }

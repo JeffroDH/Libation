@@ -274,10 +274,10 @@
             // 
             // saveAllWishlistInfoToolStripMenuItem
             // 
-            this.saveAllWishlistInfoToolStripMenuItem.FormatText = "Save all &wishlist info: {0}";
+            this.saveAllWishlistInfoToolStripMenuItem.FormatText = "Save all &preview info: {0}";
             this.saveAllWishlistInfoToolStripMenuItem.Name = "saveAllWishlistInfoToolStripMenuItem";
             this.saveAllWishlistInfoToolStripMenuItem.Size = new System.Drawing.Size(293, 22);
-            this.saveAllWishlistInfoToolStripMenuItem.Text = "Save all &wishlist info: {0}";
+            this.saveAllWishlistInfoToolStripMenuItem.Text = "Save all &preview info: {0}";
             this.saveAllWishlistInfoToolStripMenuItem.Click += new System.EventHandler(this.saveAllWishlistInfoToolStripMenuItem_Click);
             // 
             // liberateVisibleToolStripMenuItem_LiberateMenu

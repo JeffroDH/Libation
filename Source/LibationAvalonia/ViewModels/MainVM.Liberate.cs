@@ -47,7 +47,7 @@ partial class MainVM
 			setQueueCollapseState(false);
 	}
 
-	public string WishlistSaveToolStripText { get; private set; } = "Save all wishlist info: 0";
+	public string WishlistSaveToolStripText { get; private set; } = "Save all preview info: 0";
 	public bool AnyUnsavedWishlistBooks { get; private set; }
 
 	public async Task SaveAllWishlistMetadataAsync()
@@ -56,24 +56,17 @@ partial class MainVM
 		{
 			var library = await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking());
 			var unsaved = WishlistBookSaver.GetUnsavedWishlistBooks(library);
+			RefreshWishlistSaveMenu(library);
 			if (unsaved.Count == 0)
-			{
-				await MessageBox.Show("All wishlist titles already have their info saved.", "Wishlist");
-				RefreshWishlistSaveMenu(library);
 				return;
-			}
 
-			var saved = await WishlistBookSaver.SaveAllUnsavedAsync(unsaved);
-			foreach (var book in unsaved)
-				RefreshWishlistEntry(book);
-
-			RefreshWishlistSaveMenu(await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking()));
-			await MessageBox.Show($"Saved wishlist info for {saved} of {unsaved.Count} titles.", "Wishlist");
+			if (await ProcessQueue.QueueSaveWishlistAsync(unsaved.ToArray()))
+				setQueueCollapseState(false);
 		}
 		catch (Exception ex)
 		{
 			Serilog.Log.Logger.Error(ex, "Could not save wishlist info for the library");
-			await MessageBox.Show($"Could not save wishlist info.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			await MessageBox.Show($"Could not save preview info.\r\n{ex.Message}", "Preview info", MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 	}
 
@@ -83,8 +76,8 @@ partial class MainVM
 		var remaining = WishlistBookSaver.GetUnsavedWishlistBooks(books).Count;
 		AnyUnsavedWishlistBooks = remaining > 0;
 		WishlistSaveToolStripText = remaining > 0
-			? $"Save all wishlist info: {remaining} remaining"
-			: "All wishlist info has been saved";
+			? $"Save all preview info: {remaining} remaining"
+			: "All preview info has been saved";
 		this.RaisePropertyChanged(nameof(AnyUnsavedWishlistBooks));
 		this.RaisePropertyChanged(nameof(WishlistSaveToolStripText));
 	}

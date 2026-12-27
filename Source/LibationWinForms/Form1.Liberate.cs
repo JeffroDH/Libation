@@ -22,24 +22,17 @@ public partial class Form1
 		{
 			var library = await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking());
 			var unsaved = WishlistBookSaver.GetUnsavedWishlistBooks(library);
+			RefreshWishlistSaveMenu(library);
 			if (unsaved.Count == 0)
-			{
-				MessageBox.Show("All wishlist titles already have their info saved.", "Wishlist");
-				RefreshWishlistSaveMenu(library);
 				return;
-			}
 
-			var saved = await WishlistBookSaver.SaveAllUnsavedAsync(unsaved);
-			foreach (var book in unsaved)
-				productsDisplay.RefreshWishlistEntry(book);
-
-			RefreshWishlistSaveMenu(await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking()));
-			MessageBox.Show($"Saved wishlist info for {saved} of {unsaved.Count} titles.", "Wishlist");
+			if (await processBookQueue1.ViewModel.QueueSaveWishlistAsync(unsaved.ToArray()))
+				SetQueueCollapseState(false);
 		}
 		catch (Exception ex)
 		{
 			Serilog.Log.Logger.Error(ex, "Could not save wishlist info for the library");
-			MessageBox.Show($"Could not save wishlist info.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			MessageBox.Show($"Could not save preview info.\r\n{ex.Message}", "Preview info", MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 	}
 

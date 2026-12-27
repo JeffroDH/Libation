@@ -84,6 +84,13 @@ public class ProcessBookViewModel : ReactiveObject
 	/// </summary>
 	public bool IncludesBookDownload { get; private set; }
 
+	/// <summary>
+	/// True when this queue item only saves wishlist or preview files. These entries share the
+	/// process queue with downloads but must never run at the same time as a real download, and
+	/// they must not change backup counts or liberation status.
+	/// </summary>
+	public bool IsWishlistSave { get; private set; }
+
 	public string StatusText => StatusOverride ?? (Result, LibraryBook.IsAudiblePlus) switch
 	{
 		(ProcessBookResult.Success, _) => "Finished",
@@ -189,7 +196,7 @@ public class ProcessBookViewModel : ReactiveObject
 		{
 			// DiskFull skips the per-book Abort/Retry/Ignore dialog; the queue shows one disk-full message instead.
 			if (result == ProcessBookResult.None)
-				result = await GetFailureActionAsync(LibraryBook);
+				result = IsWishlistSave ? ProcessBookResult.FailedSkip : await GetFailureActionAsync(LibraryBook);
 
 			var status = result switch
 			{
@@ -378,7 +385,7 @@ public class ProcessBookViewModel : ReactiveObject
 
 		// Deliberately the field, not the property. See remarks.
 		var processable = _currentProcessable;
-		if (processable is not (AudioDecodable or UploadToAudiobookshelf))
+		if (processable is not (AudioDecodable or UploadToAudiobookshelf or SaveWishlistInfo))
 			return;
 
 		try
@@ -387,6 +394,7 @@ public class ProcessBookViewModel : ReactiveObject
 			{
 				AudioDecodable audioDecodable => audioDecodable.CancelAsync(),
 				UploadToAudiobookshelf upload => upload.CancelAsync(),
+				SaveWishlistInfo wishlistSave => wishlistSave.CancelAsync(),
 				_ => Task.CompletedTask
 			});
 		}
@@ -405,6 +413,11 @@ public class ProcessBookViewModel : ReactiveObject
 	}
 	public ProcessBookViewModel AddConvertToMp3() => AddProcessable<ConvertToMp3>();
 	public ProcessBookViewModel AddUploadToAudiobookshelf() => AddProcessable<UploadToAudiobookshelf>();
+	public ProcessBookViewModel AddSaveWishlistInfo()
+	{
+		IsWishlistSave = true;
+		return AddProcessable<SaveWishlistInfo>();
+	}
 	public ProcessBookViewModel AddSimulateBadBookFailure() => AddProcessable<SimulateBadBookFailure>();
 
 	private ProcessBookViewModel AddProcessable<T>() where T : Processable, IProcessable<T>

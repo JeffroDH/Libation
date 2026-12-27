@@ -110,6 +110,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 
 			//Verbose logging inside getDestinationDirectory
 			var finalStorageDir = getDestinationDirectory(libraryBook);
+			var replaceWishlistFiles = WishlistBookSaver.ShouldOverwriteExistingFiles(finalStorageDir);
 
 			// Post-download tasks (parallel). Folder icon runs afterward so it does not race cover/metadata work
 			// or a still-warming Amazon image cache for the 300x300 asset.
@@ -117,9 +118,9 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 			var moveFilesTask = Task.Run(() => MoveFilesToBooksDir(libraryBook, finalStorageDir, result.ResultFiles, cancellationToken));
 			await AwaitFinalizationTasksAsync(
 				moveFilesTask,
-				Task.Run(() => DownloadCoverArt(finalStorageDir, downloadOptions, cancellationToken)),
+				Task.Run(() => DownloadCoverArt(finalStorageDir, downloadOptions, replaceWishlistFiles, cancellationToken)),
 				Task.Run(() => DownloadRecordsAsync(api, finalStorageDir, downloadOptions, cancellationToken)),
-				Task.Run(() => DownloadMetadataAsync(api, finalStorageDir, downloadOptions, cancellationToken)));
+				Task.Run(() => DownloadMetadataAsync(api, finalStorageDir, downloadOptions, replaceWishlistFiles, cancellationToken)));
 
 			WishlistBookSaver.CleanupPreviewArtifacts(libraryBook, finalStorageDir);
 
@@ -554,7 +555,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 		;
 	}
 
-	private void DownloadCoverArt(LongPath destinationDir, DownloadOptions options, CancellationToken cancellationToken)
+	private void DownloadCoverArt(LongPath destinationDir, DownloadOptions options, bool replaceWishlistFiles, CancellationToken cancellationToken)
 	{
 		if (!options.Config.DownloadCoverArt) return;
 
@@ -573,7 +574,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 					options.LibraryBook,
 					destinationDir,
 					extension: ".jpg",
-					returnFirstExisting: Configuration.OverwriteExisting);
+					returnFirstExisting: Configuration.OverwriteExisting || replaceWishlistFiles);
 
 			if (File.Exists(coverPath))
 				FileUtility.SaferDelete(coverPath);
@@ -645,7 +646,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 		}
 	}
 
-	private async Task DownloadMetadataAsync(AudibleApi.Api api, LongPath destinationDir, DownloadOptions options, CancellationToken cancellationToken)
+	private async Task DownloadMetadataAsync(AudibleApi.Api api, LongPath destinationDir, DownloadOptions options, bool replaceWishlistFiles, CancellationToken cancellationToken)
 	{
 		if (!options.Config.SaveMetadataToFile) return;
 
@@ -676,7 +677,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 					options.LibraryBook,
 					destinationDir,
 					extension: ".metadata.json",
-					returnFirstExisting: Configuration.OverwriteExisting);
+					returnFirstExisting: Configuration.OverwriteExisting || replaceWishlistFiles);
 
 			sourceJson.Add(nameof(ContentMetadata.ChapterInfo), Newtonsoft.Json.Linq.JObject.FromObject(options.ContentMetadata.ChapterInfo));
 			sourceJson.Add(nameof(ContentMetadata.ContentReference), SerializeContentReference(options.ContentMetadata.ContentReference));

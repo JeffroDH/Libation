@@ -53,6 +53,9 @@ public class ProcessQueueDispatchTests
 		return new ProcessBookViewModel(new LibraryBook(book, new DateTime(2026, 8, 10), "account"), Configuration.Instance);
 	}
 
+	private static ProcessBookViewModel WishlistSave(string asin)
+		=> Book(asin).AddSaveWishlistInfo();
+
 	/// <summary>
 	/// Hands out a gate per book so a test can decide, from outside, exactly when each one finishes
 	/// and in what order. Also records how many were running at the same moment, which is the only
@@ -388,6 +391,36 @@ public class ProcessQueueDispatchTests
 		await book.CancelAsync();
 
 		Assert.IsTrue(book.CancellationRequested);
+	}
+
+	[TestMethod]
+	public async Task a_wishlist_save_never_runs_at_the_same_time_as_a_download()
+	{
+		var (queue, books) = NewQueue(atOnce: 3);
+		ProcessBookViewModel downloadA = Book("A"), save = WishlistSave("W"), downloadB = Book("B");
+
+		queue.AddToQueue([downloadA, save, downloadB]);
+
+		await books.WaitForStarted(1);
+		await Task.Delay(100);
+		Assert.AreEqual(1, books.Started.Count, "The wishlist save started while a download was still running.");
+		CollectionAssert.AreEqual(new[] { "A" }, books.Started.ToArray());
+
+		books.Finish("A");
+		await books.WaitForStarted(2);
+		await Task.Delay(100);
+		Assert.AreEqual(2, books.Started.Count, "A download started while the wishlist save was still running.");
+		CollectionAssert.AreEqual(new[] { "A", "W" }, books.Started.ToArray());
+
+		books.Finish("W");
+		await books.WaitForStarted(3);
+		books.Finish("B");
+
+		await RunToCompletion(queue);
+		Assert.AreEqual(1, books.HighWaterMark, "A wishlist save overlapped another queue item.");
+		Assert.AreEqual(3, queue.Queue.Completed.Count);
+		Assert.IsFalse(save.IncludesBookDownload);
+		Assert.IsTrue(save.IsWishlistSave);
 	}
 
 	[TestMethod]

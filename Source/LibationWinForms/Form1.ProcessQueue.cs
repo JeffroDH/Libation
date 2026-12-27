@@ -22,15 +22,23 @@ public partial class Form1
 		var coppalseState = Configuration.Instance.GetNonString(defaultValue: false, nameof(splitContainer1.Panel2Collapsed));
 		SetQueueCollapseState(coppalseState);
 		this.Width = width;
+
+		processBookQueue1.ViewModel.ProcessEnd += (_, book) =>
+		{
+			if (!book.IsWishlistSave)
+				return;
+			productsDisplay.RefreshWishlistEntry(book.LibraryBook);
+			RefreshWishlistSaveMenu();
+		};
 	}
 
 	private async void ProductsDisplay_LiberateClicked(object sender, System.Collections.Generic.IList<LibraryBook> libraryBooks, Configuration config)
 	{
 		try
 		{
-			if (libraryBooks.Count == 1 && libraryBooks[0].IsWishList)
+			if (libraryBooks.Count == 1 && WishlistBookSaver.CanSavePreview(libraryBooks[0]))
 			{
-				await HandleWishlistClickAsync(libraryBooks[0]);
+				await HandleWishlistClickAsync(libraryBooks[0], config);
 				return;
 			}
 
@@ -166,21 +174,23 @@ public partial class Form1
 		}
 	}
 
-	private async Task HandleWishlistClickAsync(LibraryBook libraryBook)
+	private async Task HandleWishlistClickAsync(LibraryBook libraryBook, Configuration config)
 	{
 		try
 		{
-			var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
-			productsDisplay.RefreshWishlistEntry(libraryBook);
-
-			if (openFolder)
+			libraryBook = WishlistBookSaver.RefreshLibraryBook(libraryBook);
+			if (WishlistBookSaver.IsSaved(libraryBook) || WishlistBookSaver.FolderHasFullAudiobook(WishlistBookSaver.GetSavedDirectory(libraryBook)))
 			{
-				if (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory))
+				var (openFolder, directory) = await WishlistBookSaver.HandleClickAsync(libraryBook);
+				productsDisplay.RefreshWishlistEntry(libraryBook);
+
+				if (openFolder && (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory)))
 					MessageBox.Show("Wishlist folder not found" + (string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}"));
 				return;
 			}
 
-			MessageBox.Show($"Saved wishlist files to:\r\n{directory}", "Wishlist");
+			if (await processBookQueue1.ViewModel.QueueSaveWishlistAsync([libraryBook], config))
+				SetQueueCollapseState(false);
 		}
 		catch (Exception ex)
 		{
