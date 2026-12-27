@@ -387,7 +387,11 @@ static IEnumerable<string> KnownLibationFolders()
 /// <summary>Where Libation looks for resumable downloads, honouring the InProgress setting.</summary>
 string DownloadsInProgress()
 {
-	var inProgress = Path.Combine(Path.GetTempPath(), $"Libation-{Environment.UserName}");
+	// Mirrors Configuration.WinTemp
+	var tempRoot = OperatingSystem.IsLinux() && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TMPDIR")) && Directory.Exists("/var/tmp")
+		? "/var/tmp"
+		: Path.GetTempPath();
+	var inProgress = Path.Combine(tempRoot, $"Libation-{Environment.UserName}");
 
 	var settings = Path.Combine(libationFiles, "Settings.json");
 	if (File.Exists(settings))

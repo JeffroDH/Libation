@@ -30,6 +30,12 @@ public partial class Configuration
 	/// <summary>True when running inside a (Linux) Snap sandbox (e.g. snap run libation). WebView login is disabled in this environment to avoid portal/sandbox crashes.</summary>
 	public static bool IsRunningUnderSnap { get; } = IsLinux && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SNAP"));
 
+	/// <summary>True when running inside a Flatpak sandbox (e.g. com.getlibation.Libation from Flathub).</summary>
+	public static bool IsRunningUnderFlatpak { get; } = IsLinux && IsFlatpakSandbox();
+
+	/// <summary>Linux Snap or Flatpak. The embedded WebView login is disabled in these sandboxes to avoid portal/sandbox crashes.</summary>
+	public static bool IsRunningInLinuxSandbox { get; } = IsRunningUnderSnap || IsRunningUnderFlatpak;
+
 	/// <summary>True when running under a Linux Wayland desktop session.</summary>
 	public static bool IsWayland { get; } = IsLinux && IsWaylandSession();
 

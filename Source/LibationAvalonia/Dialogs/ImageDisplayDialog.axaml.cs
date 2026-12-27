@@ -10,7 +10,6 @@ namespace LibationAvalonia.Dialogs;
 public partial class ImageDisplayDialog : DialogWindow, INotifyPropertyChanged
 {
 	public string? PictureFileName { get; set; }
-	public string? BookSaveDirectory { get; set; }
 
 	private readonly BitmapHolder _bitmapHolder = new BitmapHolder();
 

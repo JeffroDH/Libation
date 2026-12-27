@@ -99,9 +99,17 @@
 			</Grid>
 			-->
 
-			<CheckBox IsChecked="{Binding CreateCueSheet, Mode=TwoWay}">
-				<TextBlock Text="{Binding CreateCueSheetText}" />
-			</CheckBox>
+			<Grid ColumnDefinitions="Auto,*">
+				<CheckBox IsChecked="{Binding CreateCueSheet, Mode=TwoWay}">
+					<TextBlock Text="{Binding CreateCueSheetText}" />
+				</CheckBox>
+				<CheckBox
+					Grid.Column="1"
+					Margin="20,0,0,0"
+					IsChecked="{Binding SaveMetadataToFile, Mode=TwoWay}">
+					<TextBlock Text="{Binding SaveMetadataToFileText}" />
+				</CheckBox>
+			</Grid>
 
 			<CheckBox IsChecked="{Binding DownloadCoverArt, Mode=TwoWay}">
 				<TextBlock Text="{Binding DownloadCoverArtText}" />
@@ -154,14 +162,14 @@
 					<Grid
 						Margin="0,0,0,5"
 						Grid.ColumnDefinitions="Auto,Auto"
-						Grid.RowDefinitions="Auto,Auto">
-						
-						<CheckBox Margin="0" Grid.ColumnSpan="2" IsChecked="{Binding SplitFilesByChapter, Mode=TwoWay}">						
-							<TextBlock Grid.ColumnSpan="2" Text="{Binding SplitFilesByChapterText}" />						
+						Grid.RowDefinitions="Auto,Auto,Auto">
+
+						<CheckBox Margin="0" Grid.ColumnSpan="2" IsChecked="{Binding SplitFilesByChapter, Mode=TwoWay}">
+							<TextBlock Grid.ColumnSpan="2" Text="{Binding SplitFilesByChapterText}" />
 						</CheckBox>
 
 						<TextBlock Grid.Row="1" Margin="15,0" VerticalAlignment="Center" ToolTip.Tip="{Binding MinimumFileDurationTip}" Text="{Binding MinimumFileDurationText}" />
-							
+
 						<NumericUpDown
 							Classes="SmallNumericUpDown"
 							Grid.Column="1"
@@ -175,6 +183,22 @@
 							ParsingNumberStyle="Integer"
 							IsEnabled="{Binding SplitFilesByChapter}"
 							Value="{Binding MinimumFileDuration, Mode=TwoWay}"/>
+
+						<TextBlock Grid.Row="2" Margin="15,0" VerticalAlignment="Center" ToolTip.Tip="{Binding MaximumFileDurationTip}" Text="{Binding MaximumFileDurationText}" />
+
+						<NumericUpDown
+							Classes="SmallNumericUpDown"
+							Grid.Column="1"
+							Grid.Row="2"
+							ToolTip.Tip="{Binding MaximumFileDurationTip}"
+							MinWidth="100"
+							Minimum="0"
+							Maximum="7200"
+							Increment="1"
+							FormatString="N0"
+							ParsingNumberStyle="Integer"
+							IsEnabled="{Binding SplitFilesByChapter}"
+							Value="{Binding MaximumFileDuration, Mode=TwoWay}"/>
 					</Grid>
 
 					<CheckBox
@@ -187,6 +211,12 @@
 						IsChecked="{Binding StripUnabridged, Mode=TwoWay}"
 						ToolTip.Tip="{Binding StripUnabridgedTip}">
 						<TextBlock Text="{Binding StripUnabridgedText}" />
+					</CheckBox>
+
+					<CheckBox
+						IsChecked="{Binding UseBookDescriptionAsComment, Mode=TwoWay}"
+						ToolTip.Tip="{Binding UseBookDescriptionAsCommentTip}">
+						<TextBlock Text="{Binding UseBookDescriptionAsCommentText}" />
 					</CheckBox>
 				</StackPanel>
 			</controls:GroupBox>

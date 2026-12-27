@@ -27,6 +27,7 @@ public class GridContextMenu
 	public string LocateFileDialogTitle => $"Locate the audio file for '{GridEntries[0].Book?.TitleWithSubtitle ?? "[null]"}'";
 	public string LocateFileErrorMessage => "Error saving book's location";
 	public string ConvertToMp3Text => $"{Accelerator}Convert to Mp3";
+	public string UploadToAudiobookshelfText => $"{Accelerator}Upload to Audiobookshelf";
 	public string DownloadAsChapters => $"Download {Accelerator}split by chapters";
 	public string ReDownloadText => "Re-download this audiobook";
 	public string DownloadSingleText => "Download this audiobook";
@@ -56,6 +57,11 @@ public class GridContextMenu
 	private IEnumerable<UserDefinedItem> PdfItems
 		=> LibraryBookEntries.Select(ge => ge.Book?.UserDefinedItem).OfType<UserDefinedItem>().Where(udi => udi.Book.HasPdf);
 	public bool ConvertToMp3Enabled => LibraryBookEntries.Any(ge => ge.Book?.UserDefinedItem.BookStatus is LiberatedStatus.Liberated);
+	/// <summary>
+	/// Enabled whenever the selection has a downloaded book, even if Audiobookshelf is not configured yet:
+	/// clicking then explains which settings are missing instead of leaving no way to discover the feature.
+	/// </summary>
+	public bool UploadToAudiobookshelfEnabled => LibraryBookEntries.Any(ge => ge.Book?.UserDefinedItem.BookStatus is LiberatedStatus.Liberated);
 	public bool DownloadBookEnabled => LibraryBookEntries.Any(ge => ge.LibraryBook.NeedsBookDownload || ge.LibraryBook.NeedsPdfDownload);
 	public bool DownloadAsChaptersEnabled => LibraryBookEntries.Any(ge => ge.Book?.UserDefinedItem.BookStatus is not LiberatedStatus.Error);
 	public bool ReDownloadEnabled => LibraryBookEntries.Any(ge => ge.Book?.UserDefinedItem.BookStatus is LiberatedStatus.Liberated);
@@ -83,23 +89,13 @@ public class GridContextMenu
 	public Task SetDownloaded()
 	{
 		return LibraryBookEntries.Select(e => e.LibraryBook).ToArray()
-			.UpdateUserDefinedItemAsync(udi =>
-			{
-				udi.BookStatus = LiberatedStatus.Liberated;
-				if (udi.Book.HasPdf)
-					udi.SetPdfStatus(LiberatedStatus.Liberated);
-			});
+			.UpdateUserDefinedItemAsync(bookStatus: LiberatedStatus.Liberated, pdfStatus: LiberatedStatus.Liberated);
 	}
 
 	public Task SetNotDownloaded()
 	{
 		return LibraryBookEntries.Select(e => e.LibraryBook).ToArray()
-			.UpdateUserDefinedItemAsync(udi =>
-			{
-				udi.BookStatus = LiberatedStatus.NotLiberated;
-				if (udi.Book.HasPdf)
-					udi.SetPdfStatus(LiberatedStatus.NotLiberated);
-			});
+			.UpdateUserDefinedItemAsync(bookStatus: LiberatedStatus.NotLiberated, pdfStatus: LiberatedStatus.NotLiberated);
 	}
 
 	public Task SetPdfDownloaded() => setPdfStatus(LiberatedStatus.Liberated);
@@ -109,17 +105,11 @@ public class GridContextMenu
 	private Task setPdfStatus(LiberatedStatus pdfStatus)
 	{
 		return LibraryBookEntries.Select(e => e.LibraryBook).ToArray()
-			.UpdateUserDefinedItemAsync(udi =>
-			{
-				if (udi.Book.HasPdf)
-					udi.SetPdfStatus(pdfStatus);
-			});
+			.UpdatePdfStatusAsync(pdfStatus);
 	}
 
-	public async Task RemoveAsync()
-	{
-		await LibraryBookEntries.Select(e => e.LibraryBook).RemoveBooksAsync();
-	}
+	public Task<int> RemoveAsync()
+		=> LibraryBookEntries.Select(e => e.LibraryBook).RemoveBooksAsync();
 
 	public async Task RemoveFromAudibleAsync()
 	{

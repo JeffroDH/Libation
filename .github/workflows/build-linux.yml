@@ -75,6 +75,26 @@ jobs:
           dotnet publish LibationCli/LibationCli.csproj "${PUBLISH_ARGS[@]}"
           dotnet publish HangoverAvalonia/HangoverAvalonia.csproj "${PUBLISH_ARGS[@]}"
 
+      - name: Build Flatpak source tarball
+        if: ${{ inputs.OS == 'Debian' }}
+        id: tarball
+        run: |
+          SCRIPT=./Scripts/Bundle_Tarball.sh
+          chmod +rx ${SCRIPT}
+          # version string may be in semantic format, so replace '`' with '~' for *nix
+          VERSION=$(echo "${{ inputs.libation-version }}" | sed 's/-/~/g')
+          ${SCRIPT} ./bin "$VERSION" "${{ inputs.architecture }}"
+          artifact=$(ls ./tarball)
+          echo "artifact=${artifact}" >> "${GITHUB_OUTPUT}"
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ inputs.OS == 'Debian' }}
+        with:
+          name: ${{ steps.tarball.outputs.artifact }}
+          path: ./tarball/${{ steps.tarball.outputs.artifact }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}
+
       - name: Build bundle
         id: bundle
         run: |

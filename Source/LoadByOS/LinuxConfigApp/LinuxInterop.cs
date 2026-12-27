@@ -1,7 +1,10 @@
 ﻿using AppScaffolding;
 using LibationFileManager;
+using LibationUiBase;
 using NuGet.Versioning;
+using SkiaSharp;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -24,15 +27,27 @@ internal class LinuxInterop : IInteropFunctions
 	public LinuxInterop() { }
 	public LinuxInterop(params object[] values) { }
 
-	public void SetFolderIcon(string image, string directory) => throw new PlatformNotSupportedException();
-	public void SetFolderIcon(byte[] imageJpegBytes, string directory) => throw new PlatformNotSupportedException();
-	public void DeleteFolderIcon(string directory) => throw new PlatformNotSupportedException();
+	public void SetFolderIcon(string image, string directory)
+	{
+		using var bmp = SKBitmap.Decode(image);
+		new DirectoryInfo(directory).SetIcon(bmp.ToIcon(), "Music");
+	}
+
+	public void SetFolderIcon(byte[] imageJpegBytes, string directory)
+	{
+		using var bmp = SKBitmap.Decode(imageJpegBytes);
+		new DirectoryInfo(directory).SetIcon(bmp.ToIcon(), "Music");
+	}
+
+	public void DeleteFolderIcon(string directory)
+		=> new DirectoryInfo(directory).DeleteIcon();
 
 	public string ReleaseIdString => LibationScaffolding.ReleaseIdentifier.ToString() + LinuxPackageFormatSuffix();
 
 	//only run the auto upgrader if the current app was installed from the
 	//.deb or .rpm package. Try to detect this by checking if the symlink exists.
-	public bool CanUpgrade => File.Exists("/usr/bin/libation") || File.Exists("/bin/libation");
+	//A Flatpak install is updated by Flatpak, never by the in-app upgrader.
+	public bool CanUpgrade => !Configuration.IsRunningUnderFlatpak && (File.Exists("/usr/bin/libation") || File.Exists("/bin/libation"));
 
 	public async Task InstallUpgradeAsync(string upgradeBundle, NuGetVersion targetVersion)
 	{
@@ -103,8 +118,13 @@ internal class LinuxInterop : IInteropFunctions
 	}
 
 	// RHEL/Fedora can have apt installed for .deb files; prefer native RPM managers when present.
+	// Inside a Flatpak sandbox there is no apt or dnf; name the format explicitly instead of letting
+	// the fallback claim _RPM (an .rpm cannot be installed inside the sandbox anyway).
 	internal static string LinuxPackageFormatSuffix()
-		=> UsesRpmPackageFormat() ? "_RPM" : UsesDebPackageFormat() ? "_DEB" : "_RPM";
+		=> Configuration.IsRunningUnderFlatpak ? "_FLATPAK"
+		: UsesRpmPackageFormat() ? "_RPM"
+		: UsesDebPackageFormat() ? "_DEB"
+		: "_RPM";
 
 	private static bool UsesRpmPackageFormat()
 		=> TryFirstExisting(out _, "/usr/bin/dnf5", "/bin/dnf5", "/usr/bin/dnf", "/bin/dnf", "/usr/bin/yum", "/bin/yum");

@@ -1,0 +1,71 @@
+# flatpak.yml
+# Builds a Flatpak bundle from the Linux tarballs attached to a release.
+---
+name: Flatpak
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        type: string
+        description: "Libation version to build (eg: 14.6.0). Defaults to the version in Directory.Build.props"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve version
+        id: version
+        run: |
+          VERSION="${{ github.event.release.tag_name || inputs.version }}"
+          VERSION="${VERSION#v}"
+          if [ -z "$VERSION" ]; then
+            VERSION=$(sed -nE 's/.*<Version>(.*)<\/Version>.*/\1/p' Directory.Build.props)
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+
+      - name: Point the manifest at this release's tarballs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ steps.version.outputs.version }}" \
+            --pattern 'Libation.*-linux-chardonnay-*.tar.gz' --dir tarballs
+          Scripts/Update_Flatpak_Manifest.sh "${{ steps.version.outputs.version }}" tarballs
+
+      - name: Build Flatpak bundle
+        run: |
+          flatpak-builder --user --disable-rofiles-fuse --force-clean --repo=repo \
+            build-dir Flatpak/com.getlibation.Libation.yml
+          flatpak build-bundle \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+            repo com.getlibation.Libation.flatpak com.getlibation.Libation
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: com.getlibation.Libation.flatpak
+          path: com.getlibation.Libation.flatpak
+          if-no-files-found: error
+
+      - name: Upload generated manifest
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: com.getlibation.Libation.yml
+          path: Flatpak/com.getlibation.Libation.yml
+          if-no-files-found: error

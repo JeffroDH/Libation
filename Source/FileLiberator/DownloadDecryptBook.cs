@@ -228,12 +228,11 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 			else
 			{
 				AaxcDownloadConvertBase converter
-					= dlOptions.Config.SplitFilesByChapter && dlOptions.ChapterInfo.Count > 1 ?
+					= dlOptions.SplitIntoFiles ?
 					new AaxcDownloadMultiConverter(outputDir, cacheDir, dlOptions) :
 					new AaxcDownloadSingleConverter(outputDir, cacheDir, dlOptions);
 
-				if (dlOptions.Config.AllowLibationFixup)
-					converter.RetrievedMetadata += Converter_RetrievedMetadata;
+				converter.RetrievedMetadata += Converter_RetrievedMetadata;
 
 				abDownloader = converter;
 			}
@@ -284,11 +283,32 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 	{
 		if (sender is not AaxcDownloadConvertBase converter ||
 			converter.AaxFile is not Mpeg4Lib.Mpeg4File aaxFile ||
-			converter.DownloadOptions is not DownloadOptions options ||
-			options.ChapterInfo.Chapters is not List<Mpeg4Lib.Chapter> chapters)
+			converter.DownloadOptions is not DownloadOptions options)
 			return;
 
-		#region Prevent erroneous truncation due to incorrect chapter info
+		FitChaptersToAudio(options, aaxFile.Duration, splitIntoFiles: converter is AaxcDownloadMultiConverter);
+
+		if (options.Config.AllowLibationFixup)
+			FillMissingTags(tags, options.LibraryBook.Book, options.LibraryBookDto, options.ContentMetadata.ContentReference, options.DrmType, options.Config.UseBookDescriptionAsComment);
+	}
+
+	/// <summary>
+	/// Corrects the last chapter's end, then splits the chapters that are too long for one file. In that order,
+	/// because the correction can put the last chapter over the limit.
+	/// </summary>
+	internal static void FitChaptersToAudio(DownloadOptions options, TimeSpan fileDuration, bool splitIntoFiles)
+	{
+		if (options.Config.AllowLibationFixup)
+			PadLastChapter(options, fileDuration);
+
+		if (splitIntoFiles)
+			options.SplitLongChapters();
+	}
+
+	private static void PadLastChapter(DownloadOptions options, TimeSpan fileDuration)
+	{
+		if (options.ChapterInfo.Chapters is not List<Mpeg4Lib.Chapter> chapters)
+			return;
 
 		//Sometimes the chapter info is not accurate. Since AAXClean trims audio
 		//files to the chapters start and end, if the last chapter's end time is
@@ -296,7 +316,6 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 		//the chapter. This is never desirable, so pad the last chapter to match
 		//the original audio length.
 
-		var fileDuration = aaxFile.Duration;
 		if (options.Config.StripAudibleBrandAudio)
 			fileDuration -= TimeSpan.FromMilliseconds(options.ContentMetadata.ChapterInfo.BrandOutroDurationMs);
 
@@ -307,10 +326,6 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 
 		chapters.Remove(lastChapter);
 		options.ChapterInfo.Add(lastChapter.Title, lastChapter.Duration + durationDelta);
-
-		#endregion
-
-		FillMissingTags(tags, options.LibraryBook.Book, options.LibraryBookDto, options.ContentMetadata.ContentReference, options.DrmType);
 	}
 
 	/// <summary>Audible's own format for <c>rldt</c>, which Libation matches when it supplies the tag itself.</summary>
@@ -320,7 +335,7 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 	/// Audible's ADRM (.aaxc) downloads arrive with most of these tags already written; its Widevine
 	/// (DASH) downloads arrive with almost none of them, so the library's own data has to stand in.
 	/// </summary>
-	internal static void FillMissingTags(Mpeg4Lib.MetadataItems tags, Book book, LibraryBookDto dto, ContentReference contentReference, DrmType drmType)
+	internal static void FillMissingTags(Mpeg4Lib.MetadataItems tags, Book book, LibraryBookDto dto, ContentReference contentReference, DrmType drmType, bool useBookDescriptionAsComment = false)
 	{
 		tags.Title ??= dto.TitleWithSubtitle;
 		tags.Album ??= tags.Title;
@@ -328,7 +343,10 @@ public class DownloadDecryptBook : AudioDecodable, IProcessable<DownloadDecryptB
 		tags.AlbumArtists ??= tags.Artist;
 		tags.Genres = string.Join(", ", book.LowestCategoryNames());
 		tags.ProductID ??= contentReference.Sku;
-		tags.Comment ??= book.Description;
+		if (useBookDescriptionAsComment && !string.IsNullOrWhiteSpace(book.Description))
+			tags.Comment = book.Description;
+		else
+			tags.Comment ??= book.Description;
 		tags.LongDescription ??= tags.Comment;
 		//Only the .aaxc files carry a copyright line of their own. AaxcDownloadConvertBase's fixup
 		//normalizes "(P)" to "℗" after this runs, so the catalog's wording lands the same way.

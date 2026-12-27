@@ -142,6 +142,46 @@ public class DownloadAttemptFailureStoreTests
 	}
 
 	[TestMethod]
+	public void GetAll_lists_failures_whose_wait_has_already_elapsed()
+	{
+		var waiting = Book("Still Waiting");
+		var dueAgain = Book("Due Again");
+		var now = DateTimeOffset.Now;
+
+		DownloadAttemptFailureStore.Record(waiting, DownloadFailureKind.LicenseDenied, "nope", now);
+		DownloadAttemptFailureStore.Record(dueAgain, DownloadFailureKind.LicenseDenied, "nope", now.AddDays(-2));
+
+		// Only one of them is still being waited on...
+		DownloadAttemptFailureStore.GetDeferred(now)
+			.Select(d => d.AudibleProductId)
+			.Should().BeEquivalentTo([waiting.Book.AudibleProductId]);
+
+		// ...but both are failures a user asking for the list expects to see.
+		DownloadAttemptFailureStore.GetAll()
+			.Select(d => d.AudibleProductId)
+			.Should().BeEquivalentTo([waiting.Book.AudibleProductId, dueAgain.Book.AudibleProductId]);
+	}
+
+	[TestMethod]
+	public void GetAll_reports_an_unreadable_database_instead_of_claiming_there_are_no_failures()
+	{
+		Configuration.Instance.PostgresqlConnectionString
+			= "Host=127.0.0.1;Port=1;Database=nope;Username=nobody;Password=nothing;Timeout=1;Command Timeout=1";
+
+		Exception? thrown = null;
+		try
+		{
+			DownloadAttemptFailureStore.GetAll();
+		}
+		catch (Exception ex)
+		{
+			thrown = ex;
+		}
+
+		Assert.IsNotNull(thrown, "GetAll should surface an unreadable database");
+	}
+
+	[TestMethod]
 	public void Clear_forgets_a_title()
 	{
 		var book = Book();

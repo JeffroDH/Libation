@@ -130,7 +130,7 @@ public class Book
 	}
 
 	#region contributors, authors, narrators
-	internal HashSet<BookContributor> ContributorsLink { get; private set; }
+	internal HashSet<BookContributor> ContributorsLink { get; set; }
 
 	public IEnumerable<Contributor> Authors => ContributorsLink.ByRole(Role.Author).Select(bc => bc.Contributor).ToList();
 	public IEnumerable<Contributor> Narrators => ContributorsLink.ByRole(Role.Narrator).Select(bc => bc.Contributor).ToList();
@@ -190,7 +190,7 @@ public class Book
 	}
 
 	#region categories
-	internal HashSet<BookCategory> CategoriesLink { get; private set; }
+	internal HashSet<BookCategory> CategoriesLink { get; set; }
 
 	private ReadOnlyCollection<BookCategory>? _categoriesReadOnly;
 	public ReadOnlyCollection<BookCategory> Categories
@@ -206,15 +206,23 @@ public class Book
 	{
 		ArgumentValidator.EnsureNotNull(ladders, nameof(ladders));
 
-		//Replace all existing category ladders.
 		//Some books make have duplicate ladders
+		var newLadders = ladders.Distinct().ToList();
+
+		//Every scan sets the ladders of every book. Replacing the same ones has EF track a delete and an insert for each.
+		//Compare instances: equal ladders can be different database rows, and the book should move to the given one.
+		if (newLadders.Count == CategoriesLink.Count
+			&& newLadders.All(l => CategoriesLink.Any(bc => ReferenceEquals(bc.CategoryLadder, l))))
+			return;
+
+		//Replace all existing category ladders.
 		CategoriesLink.Clear();
-		CategoriesLink.UnionWith(ladders.Distinct().Select(l => new BookCategory(this, l)));
+		CategoriesLink.UnionWith(newLadders.Select(l => new BookCategory(this, l)));
 	}
 	#endregion
 
 	#region series
-	private readonly HashSet<SeriesBook>? _seriesLink;
+	internal HashSet<SeriesBook>? _seriesLink;
 	public IEnumerable<SeriesBook> SeriesLink => _seriesLink?.ToList() ?? [];
 
 	public void UpsertSeries(Series series, string? order, DbContext? context = null)

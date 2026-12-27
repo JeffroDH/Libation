@@ -1,0 +1,13 @@
+#!/bin/sh
+export HOME=/config
+export LIBATION_FILES_DIR="${LIBATION_CONFIG_DIR:-/config/Libation}"
+LOCK_FILE="${LIBATION_FILES_DIR}/.libation.lock"
+
+mkdir -p "${LIBATION_FILES_DIR}"
+exec 9>"${LOCK_FILE}"
+if ! flock -n 9; then
+    echo "ERROR: Libation database is locked (${LOCK_FILE}) — close the Libation GUI or wait for another libationcli process to finish." >&2
+    exit 1
+fi
+
+exec /usr/bin/libationcli "$@"

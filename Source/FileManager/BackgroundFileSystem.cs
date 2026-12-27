@@ -205,8 +205,10 @@ public class BackgroundFileSystem : IDisposable
 
 	private void RemovePath(LongPath path)
 	{
-		path = path.LongPathName;
-		var pathsToRemove = fsCache.Where(p => ((string)p).StartsWith(path)).ToArray();
+		// Paths are kept as the watcher reports them. Windows cannot expand the short names of a deleted path.
+		// With the separator, or deleting "Dune" would also drop "Dune Messiah"
+		var folderPrefix = path.Path + Path.DirectorySeparatorChar;
+		var pathsToRemove = fsCache.Where(p => p == path || p.Path.StartsWith(folderPrefix, StringComparison.Ordinal)).ToArray();
 
 		foreach (var p in pathsToRemove)
 			fsCache.Remove(p);
@@ -214,7 +216,6 @@ public class BackgroundFileSystem : IDisposable
 
 	private void AddPath(LongPath path)
 	{
-		path = path.LongPathName;
 		//Temporary files created when updating the db will disappear before their attributes can be read.
 		if (Path.GetFileName(path).Contains("LibationContext.db"))
 			return;

@@ -18,9 +18,21 @@ public class ReactiveObject : SynchronizeInvoker, INotifyPropertyChanged, INotif
 	public event PropertyChangingEventHandler? PropertyChanging;
 
 	public void RaisePropertyChanging(PropertyChangingEventArgs args) => Invoke(() => PropertyChanging?.Invoke(this, args));
-	public void RaisePropertyChanging(string propertyName) => RaisePropertyChanging(new PropertyChangingEventArgs(propertyName));
 	public void RaisePropertyChanged(PropertyChangedEventArgs args) => Invoke(() => PropertyChanged?.Invoke(this, args));
-	public void RaisePropertyChanged(string propertyName) => RaisePropertyChanged(new PropertyChangedEventArgs(propertyName));
+
+	// Most rows of a large grid are never shown, so nothing listens to them. Going through the UI thread anyway was
+	// most of the cost of creating and updating them.
+	public void RaisePropertyChanging(string propertyName)
+	{
+		if (PropertyChanging is not null)
+			RaisePropertyChanging(new PropertyChangingEventArgs(propertyName));
+	}
+
+	public void RaisePropertyChanged(string propertyName)
+	{
+		if (PropertyChanged is not null)
+			RaisePropertyChanged(new PropertyChangedEventArgs(propertyName));
+	}
 
 	public TRet RaiseAndSetIfChanged<TRet>(ref TRet backingField, TRet newValue, [CallerMemberName] string? propertyName = null)
 	{

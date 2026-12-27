@@ -70,11 +70,10 @@ public partial class EditTemplateDialog : Form
 		string? slashWrap(string? val) => val?.Replace(sing, $"{ZERO_WIDTH_SPACE}{sing}");
 
 		warningsLbl.Text
-			= !templateEditor.EditingTemplate.HasWarnings
+			= !templateEditor.HasWarnings
 			? ""
 			: "Warning:\r\n" +
 				string.Join("\r\n", templateEditor
-					.EditingTemplate
 					.Warnings
 					.Select(err => $"- {err}"));
 

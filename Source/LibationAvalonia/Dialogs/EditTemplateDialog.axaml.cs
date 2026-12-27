@@ -146,10 +146,10 @@ public partial class EditTemplateDialog : DialogWindow
 			string slashWrap(string? val) => val?.Replace(sing, $"{ZERO_WIDTH_SPACE}{sing}") ?? string.Empty;
 
 			WarningText
-				= !TemplateEditor.EditingTemplate.HasWarnings
+				= !TemplateEditor.HasWarnings
 				? ""
 				: "Warning:\r\n" +
-					string.Join("\r\n", TemplateEditor.EditingTemplate.Warnings.Select(err => $"- {err}"));
+					string.Join("\r\n", TemplateEditor.Warnings.Select(err => $"- {err}"));
 
 			var bold = FontWeight.Bold;
 			var reg = FontWeight.Normal;

@@ -25,6 +25,8 @@ public class LibraryBook
 		ArgumentValidator.EnsureNotNull(account, nameof(account));
 
 		Book = book;
+		// The grid builds these around a saved Book, and queries find them by this key.
+		BookId = book.BookId;
 		DateAdded = dateAdded;
 		Account = account;
 	}

@@ -74,7 +74,7 @@ public static class FileUtility
 		var fullfilename = removeInvalidWhitespace(fileStem) + fileExtension;
 
 		var i = 0;
-		while (File.Exists(fullfilename) && !returnFirstExisting)
+		while (!returnFirstExisting && File.Exists(fullfilename))
 		{
 			var increm = $" ({++i})";
 			fullfilename = fileStem.TruncateFilename(LongPath.MaxPathLength - increm.Length - fileExtension.Length) + increm + fileExtension;

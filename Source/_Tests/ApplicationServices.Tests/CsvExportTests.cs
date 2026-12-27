@@ -63,6 +63,14 @@ public class CsvExportTests
 		}
 	}
 
+	[TestMethod]
+	public void records_can_be_saved_as_excel_under_a_name_without_an_excel_extension()
+	{
+		var content = export(path => RecordExporter.ToXlsx(path, allRecordTypes()), CultureInfo.InvariantCulture);
+
+		Assert.IsTrue(content.StartsWith("PK"), "an .xlsx file is a zip archive");
+	}
+
 	private const string RecordsHeader = "Type,Created,Start,AnnotationId,LastModified,End,Text,Title,RecordType";
 
 	[TestMethod]

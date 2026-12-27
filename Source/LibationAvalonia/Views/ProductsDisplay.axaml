@@ -375,6 +375,20 @@
 					</controls:DataGridTemplateColumnExt.ClipboardContentBinding>
 				</controls:DataGridTemplateColumnExt>
 
+				<!-- Add new columns at the end. Saved column positions are absolute, so one added in the middle shifts the user's own order. -->
+				<controls:DataGridTemplateColumnExt Header="Finished" MinWidth="10" Width="{Binding IsFinishedWidth, Mode=TwoWay}" CanUserSort="True" SortMemberPath="IsFinished">
+					<DataGridTemplateColumn.CellTemplate>
+						<DataTemplate x:DataType="uibase:GridEntry">
+							<Panel Opacity="{Binding Liberate.Opacity}" ToolTip.Tip="Finished listening">
+								<CheckBox IsChecked="{Binding IsFinished}" IsEnabled="False" HorizontalAlignment="Center" VerticalAlignment="Center" />
+							</Panel>
+						</DataTemplate>
+					</DataGridTemplateColumn.CellTemplate>
+					<controls:DataGridTemplateColumnExt.ClipboardContentBinding>
+						<Binding x:DataType="uibase:GridEntry" Path="IsFinished" />
+					</controls:DataGridTemplateColumnExt.ClipboardContentBinding>
+				</controls:DataGridTemplateColumnExt>
+
 			</DataGrid.Columns>
 		</DataGrid>
 	</Grid>

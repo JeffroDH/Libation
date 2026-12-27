@@ -90,21 +90,27 @@ partial class MainVM
 		await applyFilterAsync(new(string.Empty, null));
 	}
 
-	/// <summary>Applies a filter, returning the exception that stopped it, or null when it worked.</summary>
+	private int filterRequests;
+
+	/// <summary>Applies a filter, returning the exception that stopped it, or null when it worked or a newer one replaced it.</summary>
 	private async Task<Exception?> applyFilterAsync(QuickFilters.NamedFilter? namedFilter)
 	{
+		var request = ++filterRequests;
 		SelectedNamedFilter = namedFilter;
 
 		try
 		{
 			await ProductsDisplay.Filter(namedFilter?.Filter);
+			if (request != filterRequests)
+				return null;
+
 			lastGoodSearch = namedFilter?.Filter ?? "";
 			await RefreshNoMatchesStateAsync(namedFilter?.Filter);
 			return null;
 		}
 		catch (Exception ex)
 		{
-			return ex;
+			return request == filterRequests ? ex : null;
 		}
 	}
 

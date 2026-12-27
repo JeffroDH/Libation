@@ -12,10 +12,6 @@ internal class CategoryLadderConfig : IEntityTypeConfiguration<CategoryLadder>
 		entity.Ignore(cl => cl.Categories);
 
 		entity
-			.HasMany(cl => cl._categories)
-			.WithMany(c => c._categoryLadders);
-
-		entity
 			.Metadata
 			.FindNavigation(nameof(CategoryLadder.BooksLink))
 			?.SetPropertyAccessMode(PropertyAccessMode.Field);

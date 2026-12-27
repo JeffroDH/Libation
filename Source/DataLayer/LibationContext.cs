@@ -57,6 +57,7 @@ public class LibationContext : DbContext, INotifyDisposed
 		modelBuilder.ApplyConfiguration(new SeriesBookConfig());
 		modelBuilder.ApplyConfiguration(new CategoryConfig());
 		modelBuilder.ApplyConfiguration(new CategoryLadderConfig());
+		modelBuilder.ApplyConfiguration(new CategoryLadderCategoryConfig());
 		modelBuilder.ApplyConfiguration(new BookCategoryConfig());
 		modelBuilder.ApplyConfiguration(new DownloadHistoryConfig());
 		modelBuilder.ApplyConfiguration(new DownloadAttemptFailureConfig());

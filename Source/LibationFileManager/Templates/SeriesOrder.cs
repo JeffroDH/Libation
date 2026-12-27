@@ -33,13 +33,24 @@ public class SeriesOrder : IFormattable
 
 	/// <summary>
 	/// Use numeric formatters to format the number parts of the order.
+	/// An integer format such as <c>2</c> is the naming-template alias for zero-padding
+	/// the integer part (<c>&lt;series#[2]&gt;</c> → <c>01</c>), matching
+	/// <see cref="FileManager.NamingTemplate.CommonFormatters"/> number formatters.
+	/// Without that rewrite, .NET treats <c>"2"</c> as a custom-format literal.
 	/// </summary>
 	public string ToString(string? format, IFormatProvider? formatProvider)
-		=> string.Concat(OrderParts.Select(p => p switch
+	{
+		// <series#[N]> zero-pads the integer part and keeps any fractional digits.
+		// Same rewrite as CommonFormatters._FloatFormatter.
+		if (int.TryParse(format, out var numDigits) && numDigits > 0)
+			format = new string('0', numDigits) + ".################";
+
+		return string.Concat(OrderParts.Select(p => p switch
 		{
 			IFormattable f => f.ToString(format, formatProvider ?? CultureInfo.InvariantCulture),
 			_ => p.ToString(),
 		})).Trim();
+	}
 
 	public static SeriesOrder Parse(string? order)
 	{

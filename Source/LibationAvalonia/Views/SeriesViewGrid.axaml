@@ -60,6 +60,20 @@
 				</DataGridTemplateColumn.CellTemplate>
 			</DataGridTemplateColumn>
 
+			<DataGridTemplateColumn Width="Auto" Header="Finished" CanUserSort="True" SortMemberPath="IsFinished">
+				<DataGridTemplateColumn.CellTemplate>
+					<DataTemplate x:DataType="uibase:SeriesItem">
+						<Panel ToolTip.Tip="Finished listening">
+							<CheckBox
+								IsChecked="{Binding IsFinished}"
+								IsEnabled="False"
+								HorizontalAlignment="Center"
+								VerticalAlignment="Center" />
+						</Panel>
+					</DataTemplate>
+				</DataGridTemplateColumn.CellTemplate>
+			</DataGridTemplateColumn>
+
 			<DataGridTemplateColumn Width="Auto" Header="Availability" CanUserSort="True" SortMemberPath="Button">
 				<DataGridTemplateColumn.CellTemplate>
 					<DataTemplate x:DataType="uibase:SeriesItem">
@@ -98,6 +112,16 @@
 								VerticalAlignment="Center"
 								Text="{Binding Title}"
 								Tapped="Title_Click" />
+						</Panel>
+					</DataTemplate>
+				</DataGridTemplateColumn.CellTemplate>
+			</DataGridTemplateColumn>
+
+			<DataGridTemplateColumn MinWidth="100" Width="Auto" Header="Tags" CanUserSort="True" SortMemberPath="Tags">
+				<DataGridTemplateColumn.CellTemplate>
+					<DataTemplate x:DataType="uibase:SeriesItem">
+						<Panel>
+							<TextBlock Text="{Binding Tags}" TextWrapping="Wrap" />
 						</Panel>
 					</DataTemplate>
 				</DataGridTemplateColumn.CellTemplate>

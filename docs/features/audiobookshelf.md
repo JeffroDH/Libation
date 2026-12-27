@@ -72,9 +72,18 @@ Books already present on Audiobookshelf are still skipped, even if they are miss
 
 ## Uploading books you already liberated
 
-Books liberated before Audiobookshelf was set up - or while it was turned off - are never sent by auto-upload. The `abs upload` command backfills them from the copies already on disk. Nothing is re-downloaded from Audible, and local files are never deleted.
+Books liberated before Audiobookshelf was set up - or while it was turned off - are never sent by auto-upload. You can backfill them from the copies already on disk, from the GUI or with `libationcli abs upload`. Nothing is re-downloaded from Audible, and local files are never deleted.
 
-Upload every liberated book:
+### From the GUI
+
+- Select one or more downloaded books in the main grid, right-click, and choose **Upload to Audiobookshelf**.
+- To send every downloaded book currently shown in the grid, open the **Visible Books** menu and choose **Upload Visible Books to Audiobookshelf...**.
+
+Only books marked as **Downloaded** are queued; books that were never downloaded, or whose download errored, are skipped. The upload runs through the process queue, so the queue panel opens and shows each title's progress and result. Audiobookshelf must be enabled and fully configured (see [Setup](#setup)); if a setting is missing, Libation lists what is missing and points you to **Settings** -> **Audiobookshelf** without queueing anything.
+
+Uploads use the copies already on disk - nothing is re-downloaded and local files are never deleted. Cancelling the queue (**Cancel** or **Cancel All**) stops an upload in progress. Because uploading is the row's only job in this menu, a failed upload - or one with no audio files found on disk - shows as **Upload failed** or **No audio files to upload** on its queue row and counts toward the queue's error count; the book stays marked **Downloaded** and can be queued again to retry.
+
+### From the CLI
 
 ```console
 libationcli abs upload
@@ -93,23 +102,30 @@ The command:
 - Finds audio using both Libation's file-path cache **and** a scan of your Books directory, so books whose cache entry was lost are still found.
 - Includes known local PDFs when **Include PDFs when uploading to Audiobookshelf** is enabled, provided audio is available. See [Including PDFs](#including-pdfs).
 - Checks the server before each upload and skips titles already present - see [Duplicate handling](#duplicate-handling).
-- Prints a summary at the end: uploaded, already on server, no files found, failed, skipped. `skipped` counts books you named by ASIN that were not eligible - most often because they are not marked as liberated.
+- Prints a summary at the end: uploaded, already on server, no files found, failed, cancelled, skipped. `skipped` counts books you named by ASIN that were not eligible - most often because they are not marked as liberated.
 
-Libation does not record which books it has already uploaded, so every run re-checks each candidate against the server. That costs a couple of search requests per book, which is noticeable on a large library but makes repeat runs safe to retry.
+Libation does not record which books it has already uploaded, so every run re-checks each candidate against the server. That costs one search request for a book the server already has under its ASIN, and up to three for a book it does not have, which is noticeable on a large library but makes repeat runs safe to retry.
 
 ## Duplicate handling
 
-Before uploading, Libation searches the target Audiobookshelf library for an existing item with a matching title (and author when available). If a match is found, or Audiobookshelf reports that the destination already exists, Libation skips the upload and continues.
+Before uploading, Libation searches the target Audiobookshelf library for the book and skips the upload if it is already there. For each item the search returns, it decides in this order:
+
+1. **ASIN.** An item with the book's Audible ASIN is the same book, whatever its title on the server. An item with a different ASIN is a different book, even with the same title and author: it is another edition or narration, and Libation uploads yours. Audiobookshelf reads the ASIN from the audio file's tags, which Libation writes, or from an `[ASIN]` in the book's folder name. An ASIN that appears only in a file name is not picked up by Audiobookshelf and is not matched.
+2. **Title and author**, when the server item has no ASIN. The server's title must equal Libation's title, with or without its subtitle, and one author must be the same. Case, accents, punctuation and spacing are ignored, so `R.A. Salvatore` matches `R. A. Salvatore`. A qualifier in brackets at the end of one of the two titles, such as `(Spirit Animals, Book 1)` or `(French Edition)`, is ignored too.
+
+If Audiobookshelf reports that the destination already exists, Libation also skips the upload and continues.
 
 ## Failures do not fail liberation
 
 If the Audiobookshelf server is unreachable, the token is wrong, or upload fails for another reason:
 
 - The book remains liberated on disk.
-- The queue or CLI does not treat the book as a failed/bad liberate.
+- The book is never reclassified as a failed/bad liberate.
 - Status text and the log still report the upload error.
 
-This applies to `libationcli abs upload` too: a failed upload never marks a book as a bad liberate. Because uploading is that command's only job, it also reports each failure on stderr and counts it in the end-of-run summary. It still exits 0, matching Libation's other commands - read the summary and stderr together to see whether a backfill actually succeeded.
+For automatic upload after download/decrypt, the queue row still ends as **Finished** because the upload is a courtesy step after a successful liberation; the failed upload is reported in the log and status messages, and the book can be backfilled later from the GUI or CLI. In a manual GUI backfill, where uploading is the queue row's only job, the row shows **Upload failed** or **No audio files to upload** and counts toward the queue's error count instead.
+
+This applies to `libationcli abs upload` too: a failed upload never marks a book as a bad liberate. Because uploading is that command's only job, it also reports each failure on stderr and counts it in the end-of-run summary. It still exits 0, unlike a failed `liberate` or `convert` - read the summary and stderr together to see whether a backfill actually succeeded.
 
 ## Tips
 

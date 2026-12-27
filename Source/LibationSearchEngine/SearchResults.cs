@@ -15,14 +15,14 @@ public class SearchResultSet
 }
 public class ScoreDocExplicit
 {
-	public Document Doc { get; }
 	public string ProductId { get; }
+	public string? Title { get; }
 	public float Score { get; }
 
 	public ScoreDocExplicit(Document doc, float score)
 	{
-		Doc = doc;
 		ProductId = doc.GetField(SearchEngine._ID_).StringValue;
+		Title = doc.Get(SearchEngine.TITLE);
 		Score = score;
 	}
 }

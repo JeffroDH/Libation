@@ -144,6 +144,62 @@ public class FillMissingTagsTests
 
 	#endregion
 
+	#region Optional full-description override for the Comment tag (issue #1486)
+
+	[TestMethod]
+	public void EmptyTags_UseBookDescriptionFillsComment()
+	{
+		var tags = EmptyTags();
+
+		FillMissingTags(tags, useBookDescriptionAsComment: true);
+
+		tags.Comment.Should().Be(StoredDescription);
+		tags.LongDescription.Should().Be(StoredDescription);
+	}
+
+	[TestMethod]
+	public void EmbeddedTags_UseBookDescriptionReplacesEmbeddedComment()
+	{
+		const string embeddedComment = "A short blurb Audible wrote.";
+		const string embeddedLongDescription = "The full description Audible wrote.";
+
+		var tags = EmptyTags();
+		tags.Comment = embeddedComment;
+		tags.LongDescription = embeddedLongDescription;
+
+		FillMissingTags(tags, useBookDescriptionAsComment: true);
+
+		tags.Comment.Should().Be(StoredDescription);
+		tags.LongDescription.Should().Be(embeddedLongDescription);
+	}
+
+	[TestMethod]
+	public void EmbeddedTags_UseBookDescriptionAlsoFillsMissingLongDescription()
+	{
+		var tags = EmptyTags();
+		tags.Comment = "A short blurb Audible wrote.";
+
+		FillMissingTags(tags, useBookDescriptionAsComment: true);
+
+		tags.Comment.Should().Be(StoredDescription);
+		tags.LongDescription.Should().Be(StoredDescription);
+	}
+
+	[TestMethod]
+	public void EmbeddedTags_UseBookDescriptionWithBlankDescriptionKeepsEmbeddedComment()
+	{
+		const string embeddedComment = "A short blurb Audible wrote.";
+
+		var tags = EmptyTags();
+		tags.Comment = embeddedComment;
+
+		FillMissingTags(tags, book: BookWithDescription(""), useBookDescriptionAsComment: true);
+
+		tags.Comment.Should().Be(embeddedComment);
+	}
+
+	#endregion
+
 	[TestMethod]
 	public void DrmTypeIsRecordedAsAFreeformTag()
 	{
@@ -154,7 +210,7 @@ public class FillMissingTagsTests
 		tags.AppleListBox.GetFreeformTagString("org.libation", "AUDIBLE_DRM_TYPE").Should().Be("Widevine");
 	}
 
-	private static void FillMissingTags(MetadataItems tags, Book? book = null, DrmType drmType = DrmType.Adrm)
+	private static void FillMissingTags(MetadataItems tags, Book? book = null, DrmType drmType = DrmType.Adrm, bool useBookDescriptionAsComment = false)
 	{
 		book ??= CatalogBook(ReleaseDate);
 		DownloadDecryptBook.FillMissingTags(
@@ -162,7 +218,8 @@ public class FillMissingTagsTests
 			book,
 			new LibraryBookDto { AudibleProductId = book.AudibleProductId, TitleWithSubtitle = "Behind" },
 			ContentReference(),
-			drmType);
+			drmType,
+			useBookDescriptionAsComment);
 	}
 
 	private static Book CatalogBook(DateTime datePublished)
@@ -176,11 +233,14 @@ public class FillMissingTagsTests
 
 	/// <summary>A title Audible's catalog has no publication or issue date for.</summary>
 	private static Book BookWithoutPublicationDate()
+		=> BookWithDescription(StoredDescription);
+
+	private static Book BookWithDescription(string description)
 		=> new(
 			new AudibleProductId("B0G2N23FC4"),
 			"Behind",
 			"",
-			StoredDescription,
+			description,
 			646,
 			DataLayer.ContentType.Product,
 			[new Contributor("Bentley Little", "B001IR18G4")],

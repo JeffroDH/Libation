@@ -15,14 +15,17 @@ partial class SettingsDialog
 		this.fileDownloadQualityLbl.Text = desc(nameof(config.FileDownloadQuality));
 		this.allowLibationFixupCbox.Text = desc(nameof(config.AllowLibationFixup));
 		this.createCueSheetCbox.Text = desc(nameof(config.CreateCueSheet));
+		this.saveMetadataToFileAudioCbox.Text = desc(nameof(config.SaveMetadataToFile));
 		this.downloadCoverArtCbox.Text = desc(nameof(config.DownloadCoverArt));
 		this.retainAaxFileCbox.Text = desc(nameof(config.RetainAaxFile));
 		this.combineNestedChapterTitlesCbox.Text = desc(nameof(config.CombineNestedChapterTitles));
 		this.splitFilesByChapterCbox.Text = desc(nameof(config.SplitFilesByChapter));
 		this.minFileDurationLbl.Text = desc(nameof(config.MinimumFileDuration));
+		this.maxFileDurationLbl.Text = desc(nameof(config.MaximumFileDuration));
 		this.mergeOpeningEndCreditsCbox.Text = desc(nameof(config.MergeOpeningAndEndCredits));
 		this.stripAudibleBrandingCbox.Text = desc(nameof(config.StripAudibleBrandAudio));
 		this.stripUnabridgedCbox.Text = desc(nameof(config.StripUnabridged));
+		this.useBookDescriptionAsCommentCbox.Text = desc(nameof(config.UseBookDescriptionAsComment));
 		this.moveMoovAtomCbox.Text = desc(nameof(config.MoveMoovToBeginning));
 		this.useWidevineCbox.Text = desc(nameof(config.UseWidevine));
 		this.request_xHE_AAC_Cbox.Text = desc(nameof(config.Request_xHE_AAC));
@@ -36,10 +39,13 @@ partial class SettingsDialog
 		toolTip.SetToolTip(mergeOpeningEndCreditsCbox, Configuration.GetHelpText(nameof(config.MergeOpeningAndEndCredits)));
 		toolTip.SetToolTip(retainAaxFileCbox, Configuration.GetHelpText(nameof(config.RetainAaxFile)));
 		toolTip.SetToolTip(stripAudibleBrandingCbox, Configuration.GetHelpText(nameof(config.StripAudibleBrandAudio)));
+		toolTip.SetToolTip(useBookDescriptionAsCommentCbox, Configuration.GetHelpText(nameof(config.UseBookDescriptionAsComment)));
 		toolTip.SetToolTip(useWidevineCbox, Configuration.GetHelpText(nameof(config.UseWidevine)));
 		toolTip.SetToolTip(request_xHE_AAC_Cbox, Configuration.GetHelpText(nameof(config.Request_xHE_AAC)));
-		toolTip.SetToolTip(minFileDurationLbl, Configuration.GetHelpText(nameof(config.SpatialAudioCodec)));
-		toolTip.SetToolTip(minFileDurationNud, Configuration.GetHelpText(nameof(config.SpatialAudioCodec)));
+		toolTip.SetToolTip(minFileDurationLbl, Configuration.GetHelpText(nameof(config.MinimumFileDuration)));
+		toolTip.SetToolTip(minFileDurationNud, Configuration.GetHelpText(nameof(config.MinimumFileDuration)));
+		toolTip.SetToolTip(maxFileDurationLbl, Configuration.GetHelpText(nameof(config.MaximumFileDuration)));
+		toolTip.SetToolTip(maxFileDurationNud, Configuration.GetHelpText(nameof(config.MaximumFileDuration)));
 
 		fileDownloadQualityCb.Items.AddRange(
 			[
@@ -69,6 +75,8 @@ partial class SettingsDialog
 
 		allowLibationFixupCbox.Checked = config.AllowLibationFixup;
 		createCueSheetCbox.Checked = config.CreateCueSheet;
+		saveMetadataToFileAudioCbox.Checked = config.SaveMetadataToFile;
+		saveMetadataToFileCbox.CheckedChanged += saveMetadataToFileCbox_CheckedChanged;
 		downloadCoverArtCbox.Checked = config.DownloadCoverArt;
 		downloadClipsBookmarksCbox.Checked = config.DownloadClipsBookmarks;
 		fileDownloadQualityCb.SelectedItem = config.FileDownloadQuality;
@@ -82,9 +90,11 @@ partial class SettingsDialog
 		combineNestedChapterTitlesCbox.Checked = config.CombineNestedChapterTitles;
 		splitFilesByChapterCbox.Checked = config.SplitFilesByChapter;
 		minFileDurationNud.Value = config.MinimumFileDuration;
+		maxFileDurationNud.Value = config.MaximumFileDuration;
 		mergeOpeningEndCreditsCbox.Checked = config.MergeOpeningAndEndCredits;
 		stripUnabridgedCbox.Checked = config.StripUnabridged;
 		stripAudibleBrandingCbox.Checked = config.StripAudibleBrandAudio;
+		useBookDescriptionAsCommentCbox.Checked = config.UseBookDescriptionAsComment;
 		convertLosslessRb.Checked = !config.DecryptToLossy;
 		convertLossyRb.Checked = config.DecryptToLossy;
 		moveMoovAtomCbox.Checked = config.MoveMoovToBeginning;
@@ -112,10 +122,60 @@ partial class SettingsDialog
 		downloadClipsBookmarksCbox_CheckedChanged(this, EventArgs.Empty);
 	}
 
+	private void Reload_AudioSettingsConversionSettings(Configuration config)
+	{
+		allowLibationFixupCbox.Checked = config.AllowLibationFixup;
+		createCueSheetCbox.Checked = config.CreateCueSheet;
+		saveMetadataToFileAudioCbox.Checked = config.SaveMetadataToFile;
+		downloadCoverArtCbox.Checked = config.DownloadCoverArt;
+		downloadClipsBookmarksCbox.Checked = config.DownloadClipsBookmarks;
+		fileDownloadQualityCb.SelectedItem = config.FileDownloadQuality;
+		useWidevineCbox.CheckedChanged -= useWidevineCbox_CheckedChanged;
+		useWidevineCbox.Checked = config.UseWidevine;
+		useWidevineCbox.CheckedChanged += useWidevineCbox_CheckedChanged;
+		request_xHE_AAC_Cbox.Checked = config.Request_xHE_AAC;
+		request_xHE_AAC_Cbox.Enabled = config.UseWidevine;
+		clipsBookmarksFormatCb.SelectedItem = config.ClipsBookmarksFileFormat;
+		retainAaxFileCbox.Checked = config.RetainAaxFile;
+		combineNestedChapterTitlesCbox.Checked = config.CombineNestedChapterTitles;
+		splitFilesByChapterCbox.Checked = config.SplitFilesByChapter;
+		minFileDurationNud.Value = Math.Clamp(config.MinimumFileDuration, (int)minFileDurationNud.Minimum, (int)minFileDurationNud.Maximum);
+		maxFileDurationNud.Value = Math.Clamp(config.MaximumFileDuration, (int)maxFileDurationNud.Minimum, (int)maxFileDurationNud.Maximum);
+		mergeOpeningEndCreditsCbox.Checked = config.MergeOpeningAndEndCredits;
+		stripUnabridgedCbox.Checked = config.StripUnabridged;
+		stripAudibleBrandingCbox.Checked = config.StripAudibleBrandAudio;
+		useBookDescriptionAsCommentCbox.Checked = config.UseBookDescriptionAsComment;
+		convertLosslessRb.Checked = !config.DecryptToLossy;
+		convertLossyRb.Checked = config.DecryptToLossy;
+		moveMoovAtomCbox.Checked = config.MoveMoovToBeginning;
+		lameTargetBitrateRb.Checked = config.LameTargetBitrate;
+		lameTargetQualityRb.Checked = !config.LameTargetBitrate;
+		maxSampleRateCb.SelectedItem = maxSampleRateCb.Items
+			.OfType<EnumDisplay<AAXClean.SampleRate>>()
+			.FirstOrDefault(v => v.Value == config.MaxSampleRate);
+		encoderQualityCb.SelectedItem = encoderQualityCb.Items
+			.OfType<EnumDisplay<NAudio.Lame.EncoderQuality>>()
+			.FirstOrDefault(v => v.Value == config.LameEncoderQuality);
+		lameDownsampleMonoCbox.Checked = config.LameDownsampleMono;
+		lameBitrateTb.Value = Math.Clamp(config.LameBitrate, lameBitrateTb.Minimum, lameBitrateTb.Maximum);
+		lameConstantBitrateCbox.Checked = config.LameConstantBitrate;
+		LameMatchSourceBRCbox.Checked = config.LameMatchSourceBR;
+		lameVBRQualityTb.Value = Math.Clamp(config.LameVBRQuality, lameVBRQualityTb.Minimum, lameVBRQualityTb.Maximum);
+		chapterTitleTemplateTb.Text = config.ChapterTitleTemplate;
+
+		lameTargetRb_CheckedChanged(this, EventArgs.Empty);
+		LameMatchSourceBRCbox_CheckedChanged(this, EventArgs.Empty);
+		convertFormatRb_CheckedChanged(this, EventArgs.Empty);
+		allowLibationFixupCbox_CheckedChanged(this, EventArgs.Empty);
+		splitFilesByChapterCbox_CheckedChanged(this, EventArgs.Empty);
+		downloadClipsBookmarksCbox_CheckedChanged(this, EventArgs.Empty);
+	}
+
 	private void Save_AudioSettings(Configuration config)
 	{
 		config.AllowLibationFixup = allowLibationFixupCbox.Checked;
 		config.CreateCueSheet = createCueSheetCbox.Checked;
+		config.SaveMetadataToFile = saveMetadataToFileAudioCbox.Checked;
 		config.DownloadCoverArt = downloadCoverArtCbox.Checked;
 		config.DownloadClipsBookmarks = downloadClipsBookmarksCbox.Checked;
 		config.FileDownloadQuality = (fileDownloadQualityCb.SelectedItem as EnumDisplay<Configuration.DownloadQuality>)?.Value ?? config.FileDownloadQuality;
@@ -126,9 +186,11 @@ partial class SettingsDialog
 		config.CombineNestedChapterTitles = combineNestedChapterTitlesCbox.Checked;
 		config.SplitFilesByChapter = splitFilesByChapterCbox.Checked;
 		config.MinimumFileDuration = (int)minFileDurationNud.Value;
+		config.MaximumFileDuration = (int)maxFileDurationNud.Value;
 		config.MergeOpeningAndEndCredits = mergeOpeningEndCreditsCbox.Checked;
 		config.StripUnabridged = stripUnabridgedCbox.Checked;
 		config.StripAudibleBrandAudio = stripAudibleBrandingCbox.Checked;
+		config.UseBookDescriptionAsComment = useBookDescriptionAsCommentCbox.Checked;
 		config.DecryptToLossy = convertLossyRb.Checked;
 		config.MoveMoovToBeginning = moveMoovAtomCbox.Checked;
 		config.LameTargetBitrate = lameTargetBitrateRb.Checked;
@@ -161,7 +223,7 @@ partial class SettingsDialog
 
 	private void splitFilesByChapterCbox_CheckedChanged(object sender, EventArgs e)
 	{
-		chapterTitleTemplateGb.Enabled = minFileDurationNud.Enabled = minFileDurationLbl.Enabled = splitFilesByChapterCbox.Checked;
+		chapterTitleTemplateGb.Enabled = minFileDurationNud.Enabled = minFileDurationLbl.Enabled = maxFileDurationNud.Enabled = maxFileDurationLbl.Enabled = splitFilesByChapterCbox.Checked;
 	}
 
 	private void chapterTitleTemplateBtn_Click(object sender, EventArgs e)
@@ -175,6 +237,18 @@ partial class SettingsDialog
 		lameTargetRb_CheckedChanged(sender, e);
 		LameMatchSourceBRCbox_CheckedChanged(sender, e);
 	}
+	private void saveMetadataToFileCbox_CheckedChanged(object? sender, EventArgs e)
+	{
+		if (saveMetadataToFileAudioCbox.Checked != saveMetadataToFileCbox.Checked)
+			saveMetadataToFileAudioCbox.Checked = saveMetadataToFileCbox.Checked;
+	}
+
+	private void saveMetadataToFileAudioCbox_CheckedChanged(object? sender, EventArgs e)
+	{
+		if (saveMetadataToFileCbox.Checked != saveMetadataToFileAudioCbox.Checked)
+			saveMetadataToFileCbox.Checked = saveMetadataToFileAudioCbox.Checked;
+	}
+
 	private void allowLibationFixupCbox_CheckedChanged(object sender, EventArgs e)
 	{
 		audiobookFixupsGb.Enabled = allowLibationFixupCbox.Checked;
@@ -183,6 +257,7 @@ partial class SettingsDialog
 		splitFilesByChapterCbox.Enabled = allowLibationFixupCbox.Checked;
 		stripUnabridgedCbox.Enabled = allowLibationFixupCbox.Checked;
 		stripAudibleBrandingCbox.Enabled = allowLibationFixupCbox.Checked;
+		useBookDescriptionAsCommentCbox.Enabled = allowLibationFixupCbox.Checked;
 
 		if (!allowLibationFixupCbox.Checked)
 		{
@@ -190,6 +265,7 @@ partial class SettingsDialog
 			splitFilesByChapterCbox.Checked = false;
 			stripUnabridgedCbox.Checked = false;
 			stripAudibleBrandingCbox.Checked = false;
+			useBookDescriptionAsCommentCbox.Checked = false;
 		}
 	}
 

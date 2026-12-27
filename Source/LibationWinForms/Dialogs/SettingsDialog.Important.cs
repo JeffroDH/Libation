@@ -47,6 +47,13 @@ public partial class SettingsDialog
 		toolTip.SetToolTip(checkForUpgradesCbox, Configuration.GetHelpText(nameof(config.CheckForUpgradesAtStartup)));
 		toolTip.SetToolTip(preReleaseCbox, Configuration.GetHelpText(nameof(config.CheckForPreRelease)));
 
+		conversionSettingsGb.Text = ConversionSettingsUi.SectionLabel;
+		conversionSettingsDescLbl.Text = ConversionSettingsUi.SectionDescription;
+		exportConversionSettingsBtn.Text = ConversionSettingsUi.ExportButtonText;
+		importConversionSettingsBtn.Text = ConversionSettingsUi.ImportButtonText;
+		toolTip.SetToolTip(exportConversionSettingsBtn, ConversionSettingsUi.ExportButtonToolTip);
+		toolTip.SetToolTip(importConversionSettingsBtn, ConversionSettingsUi.ImportButtonToolTip);
+
 		var dateTimeSources = Enum.GetValues<Configuration.DateTimeSource>().Select(v => new EnumDisplay<Configuration.DateTimeSource>(v)).ToArray();
 		creationTimeCb.Items.AddRange(dateTimeSources);
 		lastWriteTimeCb.Items.AddRange(dateTimeSources);
@@ -128,6 +135,64 @@ public partial class SettingsDialog
 	private void encryptTokensCbox_CheckedChanged(object? sender, EventArgs e)
 		=> RefreshTokenStorageUiState();
 
+	private async void exportConversionSettingsBtn_Click(object? sender, EventArgs e)
+	{
+		using var dialog = new SaveFileDialog
+		{
+			Title = ConversionSettingsUi.ExportCaption,
+			FileName = ConversionSettingsTransfer.DefaultFileName,
+			Filter = "JSON (*.json)|*.json|All files (*.*)|*.*",
+			OverwritePrompt = true
+		};
+
+		if (dialog.ShowDialog(this) != DialogResult.OK)
+			return;
+
+		await ConversionSettingsUi.ExportToFileAsync(this, config, dialog.FileName);
+	}
+
+	private async void importConversionSettingsBtn_Click(object? sender, EventArgs e)
+	{
+		using var dialog = new OpenFileDialog
+		{
+			Title = ConversionSettingsUi.ImportCaption,
+			Filter = "JSON (*.json)|*.json|All files (*.*)|*.*",
+			Multiselect = false,
+			CheckFileExists = true
+		};
+
+		if (dialog.ShowDialog(this) != DialogResult.OK)
+			return;
+
+		if (!await ConversionSettingsUi.ConfirmImportAsync(this))
+			return;
+
+		if (await ConversionSettingsUi.ImportFromFileAsync(this, config, dialog.FileName))
+			ReloadConversionSettingsUi();
+	}
+
+	/// <summary>
+	/// Conversion settings were imported directly into <see cref="Configuration"/>. Refresh only the
+	/// affected controls so saving this dialog does not overwrite the imported values with stale
+	/// control state, while keeping unrelated unsaved edits.
+	/// </summary>
+	private void ReloadConversionSettingsUi()
+	{
+		SelectDateTimeSource(creationTimeCb, config.CreationTime);
+		SelectDateTimeSource(lastWriteTimeCb, config.LastWriteTime);
+		Reload_DownloadDecryptConversionSettings(config);
+		Reload_AudioSettingsConversionSettings(config);
+	}
+
+	private static void SelectDateTimeSource(ComboBox comboBox, Configuration.DateTimeSource value)
+	{
+		var selected = comboBox.Items
+			.OfType<EnumDisplay<Configuration.DateTimeSource>>()
+			.FirstOrDefault(v => v.Value == value);
+		if (selected is not null)
+			comboBox.SelectedItem = selected;
+	}
+
 	private async void exportMasterKeyBtn_Click(object? sender, EventArgs e)
 	{
 		if (!await TokenStorageSettingsUi.ConfirmExportMasterKeyAsync(this))
@@ -167,17 +232,14 @@ public partial class SettingsDialog
 			return false;
 		}
 		LongPath lonNewBooks = newBooks;
-		if (!Directory.Exists(lonNewBooks))
+		try
 		{
-			try
-			{
-				Directory.CreateDirectory(lonNewBooks);
-			}
-			catch (Exception ex)
-			{
-				validationError($"Error creating Books Location:\r\n{ex.Message}", "Error creating directory");
-				return false;
-			}
+			DirectoryCreator.Create(lonNewBooks);
+		}
+		catch (Exception ex)
+		{
+			validationError($"Error creating Books Location:\r\n{ex.Message}", "Error creating directory");
+			return false;
 		}
 		#endregion
 

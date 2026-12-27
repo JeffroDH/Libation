@@ -99,6 +99,8 @@ public partial class Form1 : Form
 		runBackupCountsAgain = true;
 		setBackupCounts(null, libraryBooks);
 		await productsDisplay.DisplayAsync(libraryBooks);
+
+		_ = SearchEngineCommands.PrepareAsync();
 	}
 
 	private void Form1_Load(object sender, EventArgs e)

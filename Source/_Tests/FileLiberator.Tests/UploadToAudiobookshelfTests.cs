@@ -6,6 +6,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 
 namespace FileLiberator.Tests;
@@ -48,10 +50,10 @@ public class UploadToAudiobookshelfTests
 		return config;
 	}
 
-	private static LibraryBook LibraryBookWith(LiberatedStatus bookStatus)
+	private static LibraryBook LibraryBookWith(LiberatedStatus bookStatus, string asin = "B0TEST0001")
 	{
 		var book = new Book(
-			new AudibleProductId("B0TEST0001"),
+			new AudibleProductId(asin),
 			"Test Title",
 			"Test Subtitle",
 			"Test Description",
@@ -64,6 +66,71 @@ public class UploadToAudiobookshelfTests
 		book.UserDefinedItem.BookStatus = bookStatus;
 
 		return new LibraryBook(book, new DateTime(2020, 1, 1), "test-account");
+	}
+
+	[TestMethod]
+	public void GetConfigurationErrors_lists_every_missing_setting()
+	{
+		var config = Configuration.CreateMockInstance();
+
+		var errors = UploadToAudiobookshelf.GetConfigurationErrors(config);
+
+		CollectionAssert.AreEqual(
+			new[]
+			{
+				"Audiobookshelf upload is turned off.",
+				"Server URL is not set.",
+				"API token is not set.",
+				"No library is selected.",
+				"No folder is selected.",
+			},
+			errors);
+	}
+
+	[TestMethod]
+	public void GetConfigurationErrors_reports_only_the_settings_that_are_still_missing()
+	{
+		var config = ConfiguredForAudiobookshelf();
+		config.AudiobookshelfLibraryId = " ";
+		config.AudiobookshelfFolderId = null;
+
+		var errors = UploadToAudiobookshelf.GetConfigurationErrors(config);
+
+		CollectionAssert.AreEqual(new[] { "No library is selected.", "No folder is selected." }, errors);
+	}
+
+	[TestMethod]
+	public void GetConfigurationErrors_is_empty_when_upload_is_fully_configured()
+	{
+		UploadToAudiobookshelf.GetConfigurationErrors(ConfiguredForAudiobookshelf()).Should().HaveCount(0);
+	}
+
+	[TestMethod]
+	public void GetUploadCandidates_keeps_only_liberated_books_in_order()
+	{
+		LibraryBook[] books =
+		[
+			LibraryBookWith(LiberatedStatus.NotLiberated, "B0NOTLIB01"),
+			LibraryBookWith(LiberatedStatus.Liberated, "B0LIB00002"),
+			LibraryBookWith(LiberatedStatus.Error, "B0ERROR001"),
+			LibraryBookWith(LiberatedStatus.Liberated, "B0LIB00001"),
+		];
+
+		var candidates = UploadToAudiobookshelf.GetUploadCandidates(books);
+
+		CollectionAssert.AreEqual(new[] { "B0LIB00002", "B0LIB00001" }, candidates.Select(lb => lb.Book.AudibleProductId).ToArray());
+	}
+
+	[TestMethod]
+	public void GetUploadCandidates_removes_duplicate_product_ids()
+	{
+		var liberated = LibraryBookWith(LiberatedStatus.Liberated, "B0DUP00001");
+		var duplicate = LibraryBookWith(LiberatedStatus.Liberated, "b0dup00001");
+
+		var candidates = UploadToAudiobookshelf.GetUploadCandidates([liberated, duplicate]);
+
+		candidates.Should().HaveCount(1);
+		Assert.AreSame(liberated, candidates[0]);
 	}
 
 	[TestMethod]
@@ -297,6 +364,55 @@ public class UploadToAudiobookshelfTests
 	}
 
 	[TestMethod]
+	[DataRow(SocketError.ConnectionReset)]
+	[DataRow(SocketError.NotConnected)]
+	public void ClassifyUploadFailure_classifies_connection_socket_errors(SocketError error)
+	{
+		Assert.AreEqual(UploadToAudiobookshelf.UploadFailureKind.Network,
+			UploadToAudiobookshelf.ClassifyUploadFailure(new SocketException((int)error)));
+	}
+
+	[TestMethod]
+	public void ClassifyUploadFailure_classifies_connection_http_errors()
+	{
+		var error = new HttpRequestException(HttpRequestError.NameResolutionError, "not a classification input");
+
+		Assert.AreEqual(UploadToAudiobookshelf.UploadFailureKind.Network,
+			UploadToAudiobookshelf.ClassifyUploadFailure(error));
+	}
+
+	[TestMethod]
+	public void ClassifyUploadFailure_does_not_treat_local_stream_io_as_connection_loss()
+	{
+		var error = new HttpRequestException("upload stream failed", new IOException("disk read failed"));
+
+		Assert.AreEqual(UploadToAudiobookshelf.UploadFailureKind.Other,
+			UploadToAudiobookshelf.ClassifyUploadFailure(error));
+	}
+
+	[TestMethod]
+	public void ClassifyUploadFailure_cancellation_wrapping_socket_reset_is_cancellation()
+	{
+		var error = new IOException("wrapper", new OperationCanceledException(
+			"request cancelled", new SocketException((int)SocketError.ConnectionReset)));
+
+		Assert.AreEqual(UploadToAudiobookshelf.UploadFailureKind.Cancellation,
+			UploadToAudiobookshelf.ClassifyUploadFailure(error));
+	}
+
+	[TestMethod]
+	public void FormatUploadFailure_is_single_line_and_does_not_require_configuration()
+	{
+		var message = UploadToAudiobookshelf.FormatUploadFailure(
+			new SocketException((int)SocketError.ConnectionRefused));
+
+		StringAssert.Contains(message, "network failure");
+		StringAssert.Contains(message, "See log for details.");
+		Assert.IsFalse(message.Contains('\n'));
+		Assert.IsFalse(message.Contains("localhost", StringComparison.OrdinalIgnoreCase));
+	}
+
+	[TestMethod]
 	public void GetFilesToUpload_includes_only_existing_pdfs_for_this_book_when_enabled()
 	{
 		var directory = CreateEmptyBooksDirectory();
@@ -328,6 +444,58 @@ public class UploadToAudiobookshelfTests
 			CollectionAssert.AreEquivalent(new[] { audio, secondPdf }, Paths());
 			File.Delete(audio);
 			Assert.AreEqual(0, Paths().Length);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void GetFilesToUpload_includes_the_cover_saved_next_to_the_audio()
+	{
+		var directory = CreateEmptyBooksDirectory();
+		try
+		{
+			var config = ConfiguredForAudiobookshelf();
+			config.Books = directory;
+			AudibleUtilities.AudibleApiStorage.EnsureAccountsSettingsFileExists();
+			var book = LibraryBookWith(LiberatedStatus.Liberated);
+			var audio = Path.Combine(directory, "B0TEST0001.m4b");
+			// The name DownloadDecryptBook saves the cover under
+			var cover = ((LongPath)AudibleFileStorage.Audio.GetCustomDirFilename(book, directory, ".jpg")).PathWithoutPrefix;
+			foreach (var path in new[] { audio, cover })
+				File.WriteAllText(path, "test content");
+			FilePathCache.Insert(book.Book.AudibleProductId, audio);
+
+			var files = UploadToAudiobookshelf.Create(config).GetFilesToUpload(book)
+				.Select(p => ((LongPath)p).PathWithoutPrefix).ToArray();
+
+			CollectionAssert.AreEqual(new[] { audio, cover }, files);
+		}
+		finally
+		{
+			Directory.Delete(directory, recursive: true);
+		}
+	}
+
+	[TestMethod]
+	public void FindSavedCover_never_returns_the_cover_of_another_book_with_the_same_title()
+	{
+		const string productId = "B0COVER001";
+		var directory = CreateEmptyBooksDirectory();
+		try
+		{
+			// Two books named by title only: the second cover to be saved gets a number.
+			var otherCover = Path.Combine(directory, "Same Title.jpg");
+			var ownCover = Path.Combine(directory, "Same Title (1).jpg");
+			File.WriteAllText(otherCover, "test content");
+			File.WriteAllText(ownCover, "test content");
+
+			Assert.IsNull(UploadToAudiobookshelf.FindSavedCover(productId, otherCover));
+
+			FilePathCache.Insert(productId, ownCover);
+			Assert.AreEqual(ownCover, ((LongPath)UploadToAudiobookshelf.FindSavedCover(productId, otherCover)!).PathWithoutPrefix);
 		}
 		finally
 		{

@@ -248,7 +248,7 @@ public static class DiskSpaceHelper
 
 		void addPath(string? path, BackupDriveUsage usageFlag)
 		{
-			if (string.IsNullOrWhiteSpace(path))
+			if (string.IsNullOrWhiteSpace(path) || FileManager.DirectoryCreator.IsNotResponding(path))
 				return;
 
 			string fullPath;

@@ -9,7 +9,7 @@ public static class WindowsDirectory
 
 	public static void SetCoverAsFolderIcon(string? pictureId, string directory, CancellationToken cancellationToken)
 	{
-		//Currently only works for Windows and macOS
+		//Works on Windows, macOS and Linux. On Linux the Windows icon files are written for SMB shares.
 		if (!Configuration.Instance.UseCoverAsFolderIcon)
 			return;
 		if (string.IsNullOrEmpty(pictureId))
@@ -17,6 +17,10 @@ public static class WindowsDirectory
 			Serilog.Log.Logger.Warning("No picture ID provided to set cover art as folder icon. {@DebugInfo}", new { directory });
 			return;
 		}
+
+		// Remember the icon files that were already there. If no usable cover can be set, rollback must
+		// only clean up files this attempt created and put back any pre-existing user files it touched.
+		var iconFiles = FolderIconFileBackup.Capture(directory);
 
 		// Load JPEG bytes from Images cache (or download). Prefer bytes → ICO so we never depend on a
 		// path that might not exist when Amazon omits Content-Length or another downloader left a stale cache entry.
@@ -63,7 +67,7 @@ public static class WindowsDirectory
 				Serilog.Log.Logger.Error(ex,
 					"Could not set Explorer folder icon after {MaxAttempts} attempts (decode, ICO conversion, or writing desktop.ini/Icon.ico failed). The audiobook download itself should still be fine; try liberating again, or check folder permissions if the library is on removable media. {@DebugInfo}",
 					FolderIconMaxAttempts, new { directory, pictureId });
-				TryDeleteFolderIcon(directory);
+				RollbackFolderIcon(directory, iconFiles);
 				return;
 			}
 		}
@@ -80,7 +84,7 @@ public static class WindowsDirectory
 		Serilog.Log.Logger.Warning(
 			"Could not set Explorer folder icon: neither 300x300 nor full-size cover became available. The audiobook download itself is unaffected. Check your network to Amazon images, disk space under Libation's Images folder, or try liberating again. {@DebugInfo}",
 			new { directory, pictureId });
-		TryDeleteFolderIcon(directory);
+		RollbackFolderIcon(directory, iconFiles);
 	}
 
 	static bool TrySetFolderIconUsingPictureSize(string pictureId, string directory, PictureSize size, CancellationToken cancellationToken)
@@ -109,15 +113,11 @@ public static class WindowsDirectory
 			cancellationToken.WaitHandle.WaitOne(ms);
 	}
 
-	static void TryDeleteFolderIcon(string directory)
+	static void RollbackFolderIcon(string directory, FolderIconFileBackup iconFiles)
 	{
-		try
-		{
-			InteropFactory.Create().DeleteFolderIcon(directory);
-		}
-		catch (Exception ex)
-		{
-			Serilog.Log.Logger.Error(ex, "Error rolling back folder icon files. {@DebugInfo}", new { directory });
-		}
+		// Restore files that existed before this attempt; only remove desktop.ini/Icon.ico created by it.
+		// Never delete the user's own icon files just because Libation could not fetch a cover.
+		iconFiles.Restore();
+		Serilog.Log.Logger.Debug("Folder icon: rolled back desktop.ini/Icon.ico to their previous state. {@DebugInfo}", new { directory });
 	}
 }

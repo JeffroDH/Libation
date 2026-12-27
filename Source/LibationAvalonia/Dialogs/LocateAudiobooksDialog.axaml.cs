@@ -56,7 +56,7 @@ public partial class LocateAudiobooksDialog : DialogWindow
 			AllowMultiple = false,
 		};
 
-		var start = FolderPickerInitialPath.GetExistingDirectoryOrNull(Configuration.Instance.Books?.Path ?? "");
+		var start = await Task.Run(() => FolderPickerInitialPath.GetExistingDirectoryOrNull(Configuration.Instance.Books?.Path));
 		if (start is not null)
 		{
 			var loc = await StorageProvider.TryGetFolderFromPathAsync(start);

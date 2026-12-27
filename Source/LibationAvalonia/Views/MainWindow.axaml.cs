@@ -1,3 +1,4 @@
+using ApplicationServices;
 using AudibleUtilities;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -89,15 +90,25 @@ public partial class MainWindow : ReactiveWindow<MainVM>
 #endif
 
 	[Dinah.Core.PropertyChangeFilter(nameof(Configuration.Books))]
-	private void Settings_PropertyChanged(object? sender, Dinah.Core.PropertyChangedEventArgsEx? e)
+	private async void Settings_PropertyChanged(object? sender, Dinah.Core.PropertyChangedEventArgsEx? e)
 	{
 		if (!Configuration.IsWindows)
 		{
 			//The books directory does not support filenames with windows' invalid characters.
 			//Tell the ReplacementCharacters configuration to treat those characters as invalid.
-			ReplacementCharacters.AdditionalInvalidFilenameCharacters
-				= Configuration.Instance.BooksCanWriteWindowsInvalidChars ? []
-				: FileSystemTest.AdditionalInvalidWindowsFilenameCharacters.ToArray();
+			//Assume so until the folder has been tested, which can block.
+			ReplacementCharacters.AdditionalInvalidFilenameCharacters = FileSystemTest.AdditionalInvalidWindowsFilenameCharacters.ToArray();
+
+			var books = Configuration.Instance.Books;
+			var canWriteInvalidChars = await Task.Run(async () =>
+			{
+				//A slow folder can miss the time limit, so test it when it does answer.
+				if (AudibleFileStorage.BooksDirectory is null && books is not null)
+					await DirectoryCreator.WhenAnswered(books);
+				return Configuration.Instance.BooksCanWriteWindowsInvalidChars;
+			});
+			if (canWriteInvalidChars && books == Configuration.Instance.Books)
+				ReplacementCharacters.AdditionalInvalidFilenameCharacters = [];
 		}
 	}
 
@@ -170,7 +181,9 @@ public partial class MainWindow : ReactiveWindow<MainVM>
 	{
 		await MessageBox.VerboseLoggingWarning_ShowIfTrue();
 
-		if (AudibleFileStorage.BooksDirectory is null)
+		var books = Configuration.Instance.Books?.Path;
+		// The user may have chosen another folder while this one didn't answer
+		if (await Task.Run(() => AudibleFileStorage.BooksDirectory) is null && books == Configuration.Instance.Books?.Path)
 		{
 			var result = await MessageBox.Show(
 				this,
@@ -226,22 +239,25 @@ public partial class MainWindow : ReactiveWindow<MainVM>
 			Task.Run(() => vm.ProductsDisplay.BindToGridAsync(initialLibrary)));
 
 		await vm.BindToGridTask;
+
+		_ = SearchEngineCommands.PrepareAsync();
 	}
 
 	public void ProductsDisplay_LiberateClicked(object _, IList<LibraryBook> libraryBook, Configuration config) => ViewModel?.LiberateClicked(libraryBook, config);
 	public void ProductsDisplay_LiberateSeriesClicked(object _, SeriesEntry series) => ViewModel?.LiberateSeriesClicked(series);
 	public void ProductsDisplay_ConvertToMp3Clicked(object _, LibraryBook[] libraryBook) => ViewModel?.ConvertToMp3Clicked(libraryBook);
+	public void ProductsDisplay_UploadToAudiobookshelfClicked(object _, LibraryBook[] libraryBooks) => ViewModel?.UploadToAudiobookshelfClicked(libraryBooks);
 
 	BookDetailsDialog? bookDetailsForm;
-	public void ProductsDisplay_TagsButtonClicked(object _, LibraryBook libraryBook)
+	public void ProductsDisplay_TagsButtonClicked(object _, LibraryBookEntry entry)
 	{
 		if (bookDetailsForm is null || !bookDetailsForm.IsVisible)
 		{
-			bookDetailsForm = new BookDetailsDialog(libraryBook);
+			bookDetailsForm = new BookDetailsDialog(entry);
 			bookDetailsForm.Show(this);
 		}
 		else
-			bookDetailsForm.LibraryBook = libraryBook;
+			bookDetailsForm.Entry = entry;
 	}
 
 	public async void filterSearchTb_KeyPress(object _, KeyEventArgs e)

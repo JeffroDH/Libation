@@ -78,7 +78,9 @@ public static class RecordExporter
 			}
 		}
 
-		workbook.SaveAs(saveFilePath);
+		// SaveAs(path) refuses names without an Excel extension.
+		using var file = System.IO.File.Create(saveFilePath);
+		workbook.SaveAs(file);
 	}
 
 	private static void SetDate(this IXLCell cell, DateTime? value, string dateFormat)

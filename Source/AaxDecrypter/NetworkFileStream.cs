@@ -71,7 +71,7 @@ public class NetworkFileStream : Stream, IUpdatable
 	#region Constants
 
 	//Download memory buffer size
-	private const int DOWNLOAD_BUFF_SZ = 8 * 1024;
+	private const int DOWNLOAD_BUFF_SZ = 64 * 1024;
 
 	//NetworkFileStream will flush all data in _writeFile to disk after every
 	//DATA_FLUSH_SZ bytes are written to the file stream.
@@ -80,9 +80,13 @@ public class NetworkFileStream : Stream, IUpdatable
 	//Number of times per second the download rate is checked and throttled
 	private const int THROTTLE_FREQUENCY = 8;
 
+	//Largest read while a speed limit is set. The limit is checked after each read, so it can be
+	//overshot by up to one read. Reads of DOWNLOAD_BUFF_SZ would run far above low limits.
+	private const int MIN_THROTTLE_BUFF_SZ = 8 * 1024;
+
 	//Minimum throttle rate. The minimum amount of data that can be throttled
-	//on each iteration of the download loop is DOWNLOAD_BUFF_SZ.
-	public const int MIN_BYTES_PER_SECOND = DOWNLOAD_BUFF_SZ * THROTTLE_FREQUENCY;
+	//on each iteration of the download loop is MIN_THROTTLE_BUFF_SZ.
+	public const int MIN_BYTES_PER_SECOND = MIN_THROTTLE_BUFF_SZ * THROTTLE_FREQUENCY;
 
 	#endregion
 
@@ -104,7 +108,7 @@ public class NetworkFileStream : Stream, IUpdatable
 
 		RequestHeaders = requestHeaders ?? new();
 
-		_writeFile = new FileStream(SaveFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite)
+		_writeFile = new FileStream(SaveFilePath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite, DOWNLOAD_BUFF_SZ, FileOptions.Asynchronous)
 		{
 			Position = WritePosition
 		};
@@ -186,11 +190,11 @@ public class NetworkFileStream : Stream, IUpdatable
 		{
 			response = await RequestNextByteRangeAsync(client);
 		}
-		catch (RangeNotSatisfiableException) when (WritePosition > 0)
+		catch (RangeRefusedException ex) when (WritePosition > 0)
 		{
 			Serilog.Log.Logger.Warning(
-				"Partial download {File} write position (0x{WritePosition:X10}) was rejected by server (416 Range Not Satisfiable). Discarding partial data and starting over.",
-				SaveFilePath, WritePosition);
+				"Partial download {File} cannot be resumed at 0x{WritePosition:X10}. {Reason} Discarding partial data and starting over.",
+				SaveFilePath, WritePosition, ex.Message);
 			resetPartialDownload();
 			response = await RequestNextByteRangeAsync(client);
 		}
@@ -227,7 +231,8 @@ public class NetworkFileStream : Stream, IUpdatable
     private const int MAX_NO_PROGRESS_RETRIES = 3;
 
     private sealed class PrematureEofException(string message) : WebException(message);
-    private sealed class RangeNotSatisfiableException(string message) : WebException(message);
+    /// <summary>The server is reachable but will not continue from <see cref="WritePosition"/>.</summary>
+    private sealed class RangeRefusedException(string message) : WebException(message);
 
     private bool isResumeMismatch(BlockResponse response)
         => (ContentLength != 0 && ContentLength != response.FileSize)
@@ -349,20 +354,21 @@ public class NetworkFileStream : Stream, IUpdatable
         {
             if (response.StatusCode == HttpStatusCode.OK)
             {
-                if (WritePosition != 0)
-                    throw new WebException(
-                        $"Server at {Uri.Host} ignored the requested byte range. " +
-                        "Cannot resume this download from a full-file response.");
-
+                // Checked first: starting over needs it, so without it the partial download is worth keeping.
                 var fileSize = response.Content.Headers.ContentLength ??
                     throw new WebException(
                         "The response did not contain a Content-Length.");
+
+                if (WritePosition != 0)
+                    throw new RangeRefusedException(
+                        $"Server at {Uri.Host} ignored the requested byte range. " +
+                        "Cannot resume this download from a full-file response.");
 
                 return new BlockResponse(response, fileSize, fileSize, strongETag(response));
             }
 
             if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
-                throw new RangeNotSatisfiableException($"Server at {Uri.Host} responded with 416 Range Not Satisfiable at position 0x{WritePosition:X10}.");
+                throw new RangeRefusedException($"Server at {Uri.Host} responded with 416 Range Not Satisfiable at position 0x{WritePosition:X10}.");
 
             if (response.StatusCode != HttpStatusCode.PartialContent)
                 throw new WebException($"Server at {Uri.Host} responded with unexpected status code: {response.StatusCode}.");
@@ -407,7 +413,7 @@ public class NetworkFileStream : Stream, IUpdatable
 			int bytesRead;
 			do
 			{
-				bytesRead = await networkStream.ReadAsync(buff, _cancellationSource.Token);
+				bytesRead = await networkStream.ReadAsync(buff.AsMemory(0, SpeedLimit > 0 ? MIN_THROTTLE_BUFF_SZ : buff.Length), _cancellationSource.Token);
 				await _writeFile.WriteAsync(buff, 0, bytesRead, _cancellationSource.Token);
 
 				downloadPosition += bytesRead;

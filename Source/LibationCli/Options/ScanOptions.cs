@@ -53,6 +53,27 @@ public class ScanOptions : OptionsBase
 			AuthenticationRequiredCliSummary.WriteSummary(result.AuthFailures, Console.Out, Console.Error);
 			Environment.ExitCode = (int)ExitCode.RunTimeError;
 		}
+
+		if (result.Errors.Count > 0)
+		{
+			foreach (var error in result.Errors)
+				writeError(error);
+			Environment.ExitCode = (int)ExitCode.RunTimeError;
+		}
+	}
+
+	private static void writeError(Exception error)
+	{
+		Console.Error.WriteLine(error.Message);
+
+		if (NonJsonResponseExceptionExtensions.TryFindInTree(error, out var htmlEx) && htmlEx is not null)
+			foreach (var line in htmlEx.GetExplainerLines())
+				Console.Error.WriteLine(line);
+		else if (AccountSettingsDecryptFailure.TryFindInTree(error, out _))
+			foreach (var line in AccountSettingsDecryptFailure.GetExplainerLines(error))
+				Console.Error.WriteLine(line);
+		else if (AuthenticationExceptionHelper.IsAuthenticationFailure(error))
+			Console.Error.WriteLine("Signing in again may help. Use the Libation GUI (Import > Scan Library) or run 'libationcli login-external --account <email> --locale <locale>'.");
 	}
 
 	private Account[] getAccounts()

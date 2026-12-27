@@ -11,9 +11,10 @@ namespace ApplicationServices;
 /// Reads and writes the record of refused download attempts that keeps a scheduled run from asking Audible
 /// for the same license every time.
 /// <para>
-/// Every method swallows its own errors. This is bookkeeping that makes downloading quieter; it must never
-/// be the reason a download fails, and a broken query must leave downloading exactly as it was before this
-/// existed.
+/// Every method used by downloading swallows its own errors. This is bookkeeping that makes downloading
+/// quieter; it must never be the reason a download fails, and a broken query must leave downloading exactly
+/// as it was before this existed. <see cref="GetAll"/> is only used by an explicit listing, so its errors
+/// surface instead of being reported as an empty list.
 /// </para>
 /// </summary>
 public static class DownloadAttemptFailureStore
@@ -141,6 +142,17 @@ public static class DownloadAttemptFailureStore
 			Serilog.Log.Logger.Error(ex, "Failed to read recorded download failures. Treating every title as ready to attempt.");
 			return [];
 		}
+	}
+
+	/// <summary>
+	/// Every recorded failure, including those whose wait has already elapsed and that the next run will try
+	/// again. Throws when the record cannot be read: a listing must not report "no failures" when it failed
+	/// to look.
+	/// </summary>
+	public static IReadOnlyList<DeferredDownload> GetAll()
+	{
+		using var context = DbContexts.GetContext();
+		return Project(context.DownloadAttemptFailures.AsNoTracking());
 	}
 
 	/// <summary>The current wait for one title, or null when it is ready to be attempted. Null when the query fails.</summary>

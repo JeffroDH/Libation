@@ -22,14 +22,15 @@ public class Category
 
 	public string Name { get; internal set; }
 
-	internal List<CategoryLadder> _categoryLadders = new();
+	internal List<CategoryLadderCategory> LaddersLink { get; private set; } = new();
 	private ReadOnlyCollection<CategoryLadder>? _categoryLaddersReadOnly;
 	public ReadOnlyCollection<CategoryLadder> CategoryLadders
 	{
 		get
 		{
-			if (_categoryLaddersReadOnly?.SequenceEqual(_categoryLadders) is not true)
-				_categoryLaddersReadOnly = _categoryLadders.AsReadOnly();
+			var ladders = LaddersLink.Select(link => link.CategoryLadder).ToList();
+			if (_categoryLaddersReadOnly?.SequenceEqual(ladders) is not true)
+				_categoryLaddersReadOnly = ladders.AsReadOnly();
 			return _categoryLaddersReadOnly;
 		}
 	}

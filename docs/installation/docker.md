@@ -55,6 +55,8 @@ If you run Libation on a server or in Docker and do not want to copy `AccountsSe
   Optional `--device-registration CurrentAndroid|Mkb79IPhone` chooses which virtual device to register. Android is the default and supports Widevine; iPhone is experimental and does not. See [Device registration](/docs/advanced/device-registration).
 - `list-accounts` — List configured accounts and whether each has valid stored credentials (and scan-on/off). Example:
   `LibationCli list-accounts` or `LibationCli list-accounts --bare` for tab-separated output.
+- `list-failures` — List titles whose last download attempt failed, with the reason and when each will be tried again. Example:
+  `LibationCli list-failures` or `LibationCli list-failures --bare` for tab-separated output with the ASIN first.
 
 For full syntax, overrides, and the `--libationFiles` option (or the `LIBATION_FILES_DIR` environment variable) when your Libation data directory is not the default, see [Command Line Interface](/docs/advanced/command-line-interface).
 
@@ -108,8 +110,8 @@ From there you can run `LibationCli import-account ...`, `LibationCli login-exte
 
 | Env Var                    | Default | Description                                                                                                           |
 | -------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
-| SLEEP_TIME                 | -1      | Length of time to sleep before doing another scan/download. Set to -1 to run one.                                     |
-| EXIT_ON_ERROR              | false   | If true, exit immediately on scan/liberate error even if SLEEP_TIME is set.                                           |
+| SLEEP_TIME                 | -1      | Time to sleep between scans. With -1, runs once and exits non-zero if the scan or a book failed.                      |
+| EXIT_ON_ERROR              | false   | If true, exit on scan/liberate error, including a single failed book, even if SLEEP_TIME is set.                      |
 | LOG_LEVEL                  |         | Set to `debug` to enable debug-level log messages from the entrypoint script.                                         |
 | LIBATION_BOOKS_DIR         | /data   | Folder where books will be saved                                                                                      |
 | LIBATION_CONFIG_DIR        | /config | Folder to read configuration from.                                                                                    |
@@ -201,6 +203,29 @@ To change any of it, set `fileSizeLimitBytes`, `rollOnFileSizeLimit` or `retaine
 yourself in `Settings.json`; Libation only fills in the ones you leave out. Lowering
 `MinimumLevel` is not an option (`Information` is the lowest that still records what a bug report
 needs), but a smaller `retainedFileCountLimit` bounds total disk use.
+
+## Folder icons
+
+The official `rmcrackan/libation` image publishes only `LibationCli` and does not include the Linux OS integration assembly (`LinuxConfigApp.dll`), so **Set cover art as the folder's icon** cannot write `desktop.ini`/`Icon.ico` inside the container. If a `Settings.json` copied from a desktop install has the setting enabled, the CLI leaves book folders unchanged and logs a `PlatformNotSupportedException`-based folder icon error for each book. Turn the setting off, or use a desktop install (or the [GUI Docker example](/docs/advanced/docker-gui)). For the Linux/SMB behavior and its server-side requirements, see [Install on Linux - Folder icons in Windows Explorer](/docs/installation/linux#folder-icons-in-windows-explorer-smb-shares).
+
+## Sharing paths with a desktop install
+
+The default container layout uses `/config` and `/data` because most headless Docker installs run on servers or NAS boxes. If you share the same `Settings.json` and library database with a desktop install, you can bind-mount matching host paths instead and point the container at them with `LIBATION_CONFIG_DIR`, `LIBATION_BOOKS_DIR`, and (if separate) `LIBATION_DB_DIR`:
+
+```bash
+sudo docker run -d \
+  -v "$HOME/Libation:$HOME/Libation" \
+  -v "$HOME/Books:$HOME/Books" \
+  -e LIBATION_CONFIG_DIR="$HOME/Libation" \
+  -e LIBATION_BOOKS_DIR="$HOME/Books" \
+  --name libation \
+  --restart=always \
+  rmcrackan/libation:latest
+```
+
+## GUI in Docker (Advanced Example)
+
+If you prefer a browser-accessible Chardonnay (Avalonia) GUI alongside safe `libationcli` locking, see the optional example in [Running Libation's GUI in Docker](/docs/advanced/docker-gui). The official `rmcrackan/libation` image remains CLI-only.
 
 ## Getting Help
 

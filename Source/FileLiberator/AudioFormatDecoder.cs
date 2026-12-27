@@ -2,11 +2,9 @@
 using DataLayer;
 using FileManager;
 using Mpeg4Lib.Boxes;
+using Mpeg4Lib.Collections;
 using Mpeg4Lib.ID3;
 using Mpeg4Lib.Util;
-using System;
-using System.Collections.Generic;
-using System.IO;
 
 namespace AaxDecrypter;
 
@@ -15,7 +13,7 @@ public static class AudioFormatDecoder
 {
 	public static AudioFormat FromMpeg4(string filename)
 	{
-		using var fileStream = File.Open(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
+		using FileStream fileStream = File.Open(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
 		return FromMpeg4(new Mp4File(fileStream));
 	}
 
@@ -32,7 +30,7 @@ public static class AudioFormatDecoder
 		}
 		else if (mp4File.AudioSampleEntry.Esds is EsdsBox esds)
 		{
-			var objectType = esds.ES_Descriptor.DecoderConfig.AudioSpecificConfig.AudioObjectType;
+			int objectType = esds.ES_Descriptor.DecoderConfig.AudioSpecificConfig.AudioObjectType;
 			codec
 				= objectType == 2 ? Codec.AAC_LC
 				: objectType == 42 ? Codec.xHE_AAC
@@ -41,14 +39,14 @@ public static class AudioFormatDecoder
 		else
 			return AudioFormat.Default;
 
-		var bitrate = (int)Math.Round(mp4File.AverageBitrate / 1024d);
+		int bitrate = (int)Math.Round(mp4File.AverageBitrate / 1024d);
 
 		return new AudioFormat(codec, bitrate, mp4File.TimeScale, mp4File.AudioChannels);
 	}
 
 	public static AudioFormat FromMpeg3(LongPath mp3Filename)
 	{
-		using var mp3File = File.Open(mp3Filename, FileMode.Open, FileAccess.Read, FileShare.Read);
+		using FileStream mp3File = File.Open(mp3Filename, FileMode.Open, FileAccess.Read, FileShare.Read);
 		if (Id3Header.Create(mp3File) is Id3Header id3header)
 			id3header.SeekForwardToPosition(mp3File, mp3File.Position + id3header.Size);
 		else
@@ -63,7 +61,7 @@ public static class AudioFormatDecoder
 			return AudioFormat.Default;
 		}
 
-		var mpegSize = mp3File.Length - mp3File.Position;
+		long mpegSize = mp3File.Length - mp3File.Position;
 		if (mpegSize < 64)
 		{
 			Serilog.Log.Logger.Warning("Remaining file length is too short to contain any mp3 frames. {File}", mp3Filename);
@@ -72,8 +70,10 @@ public static class AudioFormatDecoder
 
 		#region read first mp3 frame header
 		//https://www.codeproject.com/Articles/8295/MPEG-Audio-Frame-Header#VBRIHeader
-		var reader = new BitReader(mp3File.ReadBlock(4));
-		reader.Position = 11; //Skip frame header magic bits
+		var reader = new BitReader(mp3File.ReadBlock(4))
+		{
+			Position = 11 //Skip frame header magic bits
+		};
 		var versionId = (Version)reader.Read(2);
 		var layerDesc = (Layer)reader.Read(2);
 
@@ -89,12 +89,12 @@ public static class AudioFormatDecoder
 			return AudioFormat.Default;
 		}
 
-		var protectionBit = reader.ReadBool();
-		var bitrateIndex = reader.Read(4);
-		var freqIndex = reader.Read(2);
+		bool protectionBit = reader.ReadBool();
+		uint bitrateIndex = reader.Read(4);
+		uint freqIndex = reader.Read(2);
 		_ = reader.ReadBool();                  //Padding bit
 		_ = reader.ReadBool();                  //Private bit
-		var channelMode = reader.Read(2);
+		uint channelMode = reader.Read(2);
 		_ = reader.Read(2);                     //Mode extension
 		_ = reader.ReadBool();                  //Copyright
 		_ = reader.ReadBool();                  //Original
@@ -102,13 +102,13 @@ public static class AudioFormatDecoder
 		#endregion
 
 		//Read the sample rate,and channels from the first frame's header.
-		var sampleRate = Mp3SampleRateIndex[versionId][freqIndex];
-		var channelCount = channelMode == 3 ? 1 : 2;
+		ushort sampleRate = Mp3SampleRateIndex[versionId][freqIndex];
+		int channelCount = channelMode == 3 ? 1 : 2;
 
 		//Try to read variable bitrate info from the first frame.
 		//Revert to fixed bitrate from frame header if not found.
-		var bitrate
-			= TryReadXingBitrate(out var br) ? br
+		int bitrate
+			= TryReadXingBitrate(out int br) ? br
 			: TryReadVbriBitrate(out br) ? br
 			: Mp3BitrateIndex[versionId][bitrateIndex];
 
@@ -120,26 +120,26 @@ public static class AudioFormatDecoder
 			const int XingHeader = 0x58696e67;
 			const int InfoHeader = 0x496e666f;
 
-			var sideInfoSize = GetSideInfo(channelCount == 2, versionId) + (protectionBit ? 0 : 2);
+			int sideInfoSize = GetSideInfo(channelCount == 2, versionId) + (protectionBit ? 0 : 2);
 			mp3File.Position += sideInfoSize;
 
 			if (mp3File.ReadUInt32BE() is XingHeader or InfoHeader)
 			{
 				//Xing or Info header (common)
-				var flags = mp3File.ReadUInt32BE();
+				uint flags = mp3File.ReadUInt32BE();
 				bool hasFramesField = (flags & 1) == 1;
 				bool hasBytesField = (flags & 2) == 2;
 
 				if (hasFramesField)
 				{
-					var numFrames = mp3File.ReadUInt32BE();
+					uint numFrames = mp3File.ReadUInt32BE();
 					if (hasBytesField)
 					{
 						mpegSize = mp3File.ReadUInt32BE();
 					}
 
-					var samplesPerFrame = GetSamplesPerFrame(sampleRate);
-					var duration = samplesPerFrame * numFrames / sampleRate;
+					double samplesPerFrame = GetSamplesPerFrame(sampleRate);
+					double duration = samplesPerFrame * numFrames / sampleRate;
 					bitrate = (short)(mpegSize / duration / 1024 * 8);
 					return true;
 				}
@@ -162,10 +162,10 @@ public static class AudioFormatDecoder
 				//VBRI header (rare)
 				_ = mp3File.ReadBlock(6);
 				mpegSize = mp3File.ReadUInt32BE();
-				var numFrames = mp3File.ReadUInt32BE();
+				uint numFrames = mp3File.ReadUInt32BE();
 
-				var samplesPerFrame = GetSamplesPerFrame(sampleRate);
-				var duration = samplesPerFrame * numFrames / sampleRate;
+				double samplesPerFrame = GetSamplesPerFrame(sampleRate);
+				double duration = samplesPerFrame * numFrames / sampleRate;
 				bitrate = (short)(mpegSize / duration / 1024 * 8);
 				return true;
 			}
@@ -180,7 +180,7 @@ public static class AudioFormatDecoder
 	{
 		//Frame headers begin with first 11 bits set.
 		const int MaxSeekBytes = 4096;
-		var maxPosition = Math.Min(file.Length, file.Position + MaxSeekBytes) - 2;
+		long maxPosition = Math.Min(file.Length, file.Position + MaxSeekBytes) - 2;
 
 		while (file.Position < maxPosition)
 		{

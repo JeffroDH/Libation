@@ -11,9 +11,5 @@ internal class CategoryConfig : IEntityTypeConfiguration<Category>
 		entity.HasIndex(c => c.AudibleCategoryId);
 
 		entity.Ignore(c => c.CategoryLadders);
-
-		entity
-			.HasMany(e => e._categoryLadders)
-			.WithMany(e => e._categories);
 	}
 }

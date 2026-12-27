@@ -38,7 +38,7 @@ public static class BookQueries
 			// owned items are always loaded. eg: book.UserDefinedItem, book.Supplements
 			.Include(b => b.SeriesLink).ThenInclude(sb => sb.Series)
 			.Include(b => b.ContributorsLink).ThenInclude(c => c.Contributor)
-			.Include(b => b.CategoriesLink).ThenInclude(c => c.CategoryLadder).ThenInclude(c => c._categories);
+			.Include(b => b.CategoriesLink).ThenInclude(bc => bc.CategoryLadder).ThenInclude(cl => cl.CategoriesLink).ThenInclude(link => link.Category);
 
 	public static bool IsProduct(this Book book)
 		=> book.ContentType is not ContentType.Episode and not ContentType.Parent;

@@ -44,13 +44,63 @@ public class MoveWithProgress
 
 		if (sourceDevice == destinationDevice)
 		{
-			File.Move(sourceFileInfo.FullName, destinationFile.FullName, overwrite);
+			if (await MoveSameDeviceOrCopyAsync(sourceFileInfo, destinationFile, overwrite, cancellation, TryAtomicRename))
+				return true;
+			return false;
+		}
+
+		return await MoveByCopyAsync(sourceFileInfo, destinationFile, overwrite, cancellation);
+	}
+
+	internal async Task<bool> MoveSameDeviceOrCopyAsync(
+		FileInfo sourceFileInfo,
+		FileInfo destinationFile,
+		bool overwrite,
+		CancellationToken cancellation,
+		Func<FileInfo, FileInfo, bool, bool> tryAtomicRename)
+	{
+		if (tryAtomicRename(sourceFileInfo, destinationFile, overwrite))
+		{
+			destinationFile.Refresh();
 			MoveProgress?.Invoke(this, new MoveFileProgressEventArgs(destinationFile.Length, destinationFile.Length, sourceFileInfo.Length));
 			return true;
 		}
 
 		return await MoveByCopyAsync(sourceFileInfo, destinationFile, overwrite, cancellation);
 	}
+
+	/// <summary>
+	/// Attempts an atomic rename without allowing .NET's Unix <c>File.Move</c> to fall back to a
+	/// non-atomic copy straight to the destination filename on <c>EXDEV</c> (e.g. separate bind mounts
+	/// sharing a device ID under Flatpak). Returns <see langword="false"/> on cross-device errors so
+	/// the caller uses <see cref="MoveByCopyAsync"/> instead.
+	/// </summary>
+	private static bool TryAtomicRename(FileInfo sourceFileInfo, FileInfo destinationFile, bool overwrite)
+	{
+		if (LongPath.IsWindows)
+		{
+			File.Move(sourceFileInfo.FullName, destinationFile.FullName, overwrite);
+			return true;
+		}
+
+		if (!overwrite && destinationFile.Exists)
+			throw new IOException("The file exists.");
+
+		if (PosixRename(sourceFileInfo.FullName, destinationFile.FullName) == 0)
+			return true;
+
+		var errno = Marshal.GetLastPInvokeError();
+		const int EXDEV = 18; // Linux and macOS
+		if (errno == EXDEV)
+			return false;
+
+		throw new IOException($"Failed to move '{sourceFileInfo.FullName}' to '{destinationFile.FullName}' (errno {errno}).");
+	}
+
+	[DllImport("libc", EntryPoint = "rename", SetLastError = true)]
+	private static extern int PosixRename(
+		[MarshalAs(UnmanagedType.LPUTF8Str)] string oldPath,
+		[MarshalAs(UnmanagedType.LPUTF8Str)] string newPath);
 
 	/// <summary>
 	/// Cross-device move. Copies to a dot-prefixed partial file next to <paramref name="destinationFile"/> and only

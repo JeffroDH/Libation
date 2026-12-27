@@ -1,13 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<ItemGroup>
-		<InternalsVisibleTo Include="AudibleUtilities.Tests" Key="$(LibationOrgStrongNamePublicKey)"/>
-		<InternalsVisibleTo Include="FileLiberator.Tests" Key="$(LibationOrgStrongNamePublicKey)"/>
-		<InternalsVisibleTo Include="LibationCli" Key="$(LibationOrgStrongNamePublicKey)"/>
+		<InternalsVisibleTo Include="AudibleUtilities.Tests" Key="$(LibationOrgStrongNamePublicKey)" />
+		<InternalsVisibleTo Include="FileLiberator.Tests" Key="$(LibationOrgStrongNamePublicKey)" />
+		<InternalsVisibleTo Include="LibationCli" Key="$(LibationOrgStrongNamePublicKey)" />
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Google.Protobuf" Version="3.37.0" />
+		<PackageReference Include="Google.Protobuf" Version="3.37.1" />
 	</ItemGroup>
 
 	<ItemGroup>

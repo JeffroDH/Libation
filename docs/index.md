@@ -22,6 +22,7 @@ Learn about Libation's powerful features:
 - **[Audio File Formats](/docs/features/audio-file-formats)** - Supported audio formats and conversion options
 - **[Audiobookshelf Auto-Upload](/docs/features/audiobookshelf)** - Optionally upload liberated books to Audiobookshelf
 - **[Daily Download Limit](/docs/features/daily-download-limit)** - Optionally pace your downloads over a rolling 24 hours
+- **[Locating & Moving Books](/docs/features/locating-and-moving-books)** - Move your Books folder to another drive and match existing files to your database
 - **[Naming Templates](/docs/features/naming-templates)** - Customize how your audiobook files are named
 - **[Parallel Downloads](/docs/features/parallel-downloads)** - Download and decrypt several audiobooks at once
 - **[Searching & Filtering](/docs/features/searching-and-filtering)** - Find and organize your audiobooks

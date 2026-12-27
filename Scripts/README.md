@@ -9,6 +9,8 @@ Developer utilities. None of these ship in a Libation install - they exist only 
 | `seed-download-history.cs` | Seed completed downloads so the daily download limit can be tested without downloading | [Testing Changes](https://getlibation.com/docs/development/testing) |
 | `Bundle_Debian.sh` | Build the Linux `.deb` package | Used by `.github/workflows/build-linux.yml` |
 | `Bundle_Redhat.sh` | Build the Linux RPM package | Used by `.github/workflows/build-linux.yml` |
+| `Bundle_Tarball.sh` | Build the Linux `.tar.gz` that the Flatpak manifest packages (also a portable install) | Used by `.github/workflows/build-linux.yml` and `.github/workflows/flatpak.yml` |
+| `Update_Flatpak_Manifest.sh` | Generate `Flatpak/com.getlibation.Libation.yml` from the `.yml.in` template, filling in the release tarball urls and sha256 checksums | Used by `.github/workflows/flatpak.yml` |
 | `Bundle_MacOS.sh` | Build the macOS app bundle | Used by `.github/workflows/build-mac.yml` |
 | `Windows/` | Windows installer (Inno Setup) | [Windows/README.md](Windows/README.md) |
 

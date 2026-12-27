@@ -162,6 +162,15 @@ public partial class SeriesViewDialog : Form
 			SortMode = DataGridViewColumnSortMode.Automatic,
 			Width = 50
 		});
+		dgv.Columns.Add(new DataGridViewCheckBoxColumn
+		{
+			DataPropertyName = nameof(SeriesItem.IsFinished),
+			HeaderText = "Finished",
+			Name = "IsFinished",
+			ReadOnly = true,
+			SortMode = DataGridViewColumnSortMode.Automatic,
+			Width = 60
+		});
 		dgv.Columns.Add(new DownloadButtonColumn
 		{
 			DataPropertyName = nameof(SeriesItem.Button),
@@ -183,6 +192,16 @@ public partial class SeriesViewDialog : Form
 			LinkColor = ThemeExtensions.LinkColor,
 			VisitedLinkColor = ThemeExtensions.VisitedLinkColor,
 		});
+		dgv.Columns.Add(new DataGridViewTextBoxColumn
+		{
+			DataPropertyName = nameof(SeriesItem.Tags),
+			HeaderText = "Tags",
+			Name = "Tags",
+			ReadOnly = true,
+			SortMode = DataGridViewColumnSortMode.Automatic,
+			Width = 150,
+			DefaultCellStyle = new DataGridViewCellStyle { WrapMode = DataGridViewTriState.True }
+		});
 
 		dgv.CellToolTipTextNeeded += Dgv_CellToolTipTextNeeded;
 
@@ -197,6 +216,7 @@ public partial class SeriesViewDialog : Form
 		{
 			nameof(SeriesItem.Cover) => "Click to see full size",
 			nameof(SeriesItem.Title) => "Open Audible product page",
+			nameof(SeriesItem.IsFinished) => "Finished listening",
 			_ => string.Empty
 		};
 	}

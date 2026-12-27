@@ -21,7 +21,7 @@ public class Series
 	/// <summary>optional</summary>
 	public string? Name { get; private set; }
 
-	private readonly HashSet<SeriesBook> _booksLink;
+	internal HashSet<SeriesBook> _booksLink;
 	public IEnumerable<SeriesBook> BooksLink
 		=> _booksLink?
 			.OrderBy(sb => sb.Index)

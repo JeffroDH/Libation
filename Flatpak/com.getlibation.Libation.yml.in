@@ -1,0 +1,74 @@
+# Flatpak manifest template for Libation.
+#
+# The module repackages the Linux tarballs that .github/workflows/build-linux.yml publishes
+# with every release (Libation.<version>-linux-chardonnay-<arch>.tar.gz).
+#
+# This is a template: the release version and tarball checksums are not checked in.
+# Run Scripts/Update_Flatpak_Manifest.sh <version> to generate Flatpak/com.getlibation.Libation.yml
+# from it (fill in the real urls and sha256 checksums). The generated file is gitignored.
+#
+# Build & install locally (after generating the manifest):
+#   flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir Flatpak/com.getlibation.Libation.yml
+#   flatpak build-bundle repo com.getlibation.Libation.flatpak com.getlibation.Libation
+app-id: com.getlibation.Libation
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: libation
+
+finish-args:
+  # Audible sign-in, library scan and downloads need network access.
+  - --share=network
+  # Avalonia's Linux backend is X11 (it uses XWayland on Wayland desktops).
+  - --socket=x11
+  - --share=ipc
+  - --device=dri
+  # The folder presets Libation offers for Books and Libation Files
+  # (Configuration.KnownDirectories). Each is mapped to the same path on the host so the
+  # library stays accessible outside the sandbox and survives Flatpak updates.
+  - --filesystem=xdg-music:create
+  - --filesystem=xdg-documents:create
+  - --filesystem=~/Libation:create
+  # Encrypted Audible tokens live in the desktop keyring (Secret Service).
+  - --talk-name=org.freedesktop.secrets
+
+modules:
+  - name: libation
+    buildsystem: simple
+    build-commands:
+      # Desktop integration
+      - install -Dm644 Libation.desktop /app/share/applications/com.getlibation.Libation.desktop
+      # The upstream desktop file keeps the deb/rpm launcher name and env prefix; inside the
+      # sandbox the entry point is /app/bin/libation and Program.cs sets the WebKit variables itself.
+      - sed -i -e 's/^Exec=.*/Exec=libation/' -e 's/^Icon=.*/Icon=com.getlibation.Libation/' /app/share/applications/com.getlibation.Libation.desktop
+      - install -Dm644 libation_glass.svg /app/share/icons/hicolor/scalable/apps/com.getlibation.Libation.svg
+      # Libation.desktop, libation_glass.svg and com.getlibation.Libation.metainfo.xml are packed
+      # into the tarball by Scripts/Bundle_Tarball.sh, so the generated manifest builds on its own
+      # from the two archives below (no source checkout needed).
+      - install -Dm644 com.getlibation.Libation.metainfo.xml /app/share/metainfo/com.getlibation.Libation.metainfo.xml
+      # Application files
+      - mkdir -p /app/lib/libation /app/bin
+      - cp -a . /app/lib/libation/
+      - rm -f /app/lib/libation/libcoreclrtraceptprovider.so
+      - rm -f /app/lib/libation/runasroot.sh
+      - rm -f /app/lib/libation/Libation.desktop /app/lib/libation/libation_glass.svg
+      - rm -f /app/lib/libation/com.getlibation.Libation.metainfo.xml
+      # Entry points
+      - |
+        for pair in libation:Libation libationcli:LibationCli hangover:Hangover; do
+          name="${pair%%:*}"
+          exe="${pair##*:}"
+          printf '#!/bin/sh\nexec /app/lib/libation/%s "$@"\n' "$exe" > "/app/bin/$name"
+          chmod 755 "/app/bin/$name"
+        done
+    sources:
+      - type: archive
+        url: https://github.com/LibationOrg/Libation/releases/download/v@VERSION@/Libation.@VERSION@-linux-chardonnay-amd64.tar.gz
+        sha256: @SHA256_AMD64@
+        strip-components: 0
+        only-arches: [x86_64]
+      - type: archive
+        url: https://github.com/LibationOrg/Libation/releases/download/v@VERSION@/Libation.@VERSION@-linux-chardonnay-arm64.tar.gz
+        sha256: @SHA256_ARM64@
+        strip-components: 0
+        only-arches: [aarch64]
