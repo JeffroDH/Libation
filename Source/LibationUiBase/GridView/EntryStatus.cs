@@ -111,7 +111,7 @@ public class EntryStatus : ReactiveObject, IComparable
 		else return PdfStatus.Value.CompareTo(second.PdfStatus.Value);
 	}
 
-	private LiberateIconDescriptor GetLiberateIconDescriptor()
+	internal LiberateIconDescriptor GetLiberateIconDescriptor()
 	{
 		var isDark = BaseUtil.IsDarkMode();
 
@@ -119,7 +119,7 @@ public class EntryStatus : ReactiveObject, IComparable
 			return LiberateIconDescriptor.ForSeries(Expanded, isDark);
 
 		if (CanSavePreview())
-			return LiberateIconDescriptor.ForWishlist(isAudiblePlus || isWishList, IsWishlistSaved(), isDark);
+			return LiberateIconDescriptor.ForWishlist(isAudiblePlus, IsWishlistSaved(), isDark);
 
 		if (BookStatus == LiberatedStatus.Error)
 			return LiberateIconDescriptor.ForError(isDark);

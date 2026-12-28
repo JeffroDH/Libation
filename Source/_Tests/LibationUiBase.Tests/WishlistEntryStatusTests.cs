@@ -87,6 +87,21 @@ public class WishlistEntryStatusTests
 		CollectionAssert.AreNotEqual(unsaved, saved);
 	}
 
+	[TestMethod]
+	public void wishlist_icon_shows_the_plus_badge_only_when_the_book_is_audible_plus()
+	{
+		var ordinaryWishlist = new EntryStatus(Book("B0WISH0001"));
+		var plusWishlist = Book("B0WISH0002");
+		plusWishlist.IsAudiblePlus = true;
+		var plusWishlistStatus = new EntryStatus(plusWishlist);
+		Configuration.Instance.ScanWishlist = true;
+		var formerPlus = new EntryStatus(FormerPlus("B0PLUS0001"));
+
+		Assert.AreEqual(LiberateIconDescriptor.ForWishlist(isPlus: false, isSaved: false, isDark: false), ordinaryWishlist.GetLiberateIconDescriptor());
+		Assert.AreEqual(LiberateIconDescriptor.ForWishlist(isPlus: true, isSaved: false, isDark: false), plusWishlistStatus.GetLiberateIconDescriptor());
+		Assert.AreEqual(LiberateIconDescriptor.ForWishlist(isPlus: true, isSaved: false, isDark: false), formerPlus.GetLiberateIconDescriptor());
+	}
+
 	private static LibraryBook Book(string asin)
 	{
 		var contributor = Contributor.GetEmpty();

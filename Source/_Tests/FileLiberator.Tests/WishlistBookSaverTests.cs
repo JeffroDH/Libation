@@ -1,5 +1,6 @@
 using DataLayer;
 using FileLiberator;
+using FileManager;
 using LibationFileManager;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Mpeg4Lib.ID3;
@@ -347,12 +348,12 @@ public class WishlistBookSaverTests
 		var previewDirectory = WishlistBookSaver.GetSavedDirectory(wish)!;
 		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(wish, Configuration.Instance);
 
-		Assert.AreNotEqual(booksDirectory, previewDirectory);
-		StringAssert.StartsWith(previewDirectory, previewRoot);
+		Assert.AreNotEqual(Normalize(booksDirectory), Normalize(previewDirectory));
+		StringAssert.StartsWith(Normalize(previewDirectory), Normalize(previewRoot));
 		Assert.IsTrue(Directory.Exists(previewRoot));
 		Assert.AreEqual(
-			Path.GetRelativePath(booksDir, booksDirectory),
-			Path.GetRelativePath(previewRoot, previewDirectory));
+			Path.GetRelativePath(Normalize(booksDir), Normalize(booksDirectory)),
+			Path.GetRelativePath(Normalize(previewRoot), Normalize(previewDirectory)));
 	}
 
 	[TestMethod]
@@ -474,8 +475,8 @@ public class WishlistBookSaverTests
 		var previewDirectory = WishlistBookSaver.GetSavedDirectory(book)!;
 		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(book, Configuration.Instance);
 
-		StringAssert.StartsWith(previewDirectory, Path.Combine(booksDir, "Wishlist", "Philip Jose Farmer"));
-		StringAssert.StartsWith(booksDirectory, Path.Combine(booksDir, "Audiobooks", "Philip Jose Farmer"));
+		StringAssert.StartsWith(Normalize(previewDirectory), Normalize(Path.Combine(booksDir, "Wishlist", "Philip Jose Farmer")));
+		StringAssert.StartsWith(Normalize(booksDirectory), Normalize(Path.Combine(booksDir, "Audiobooks", "Philip Jose Farmer")));
 		Assert.IsFalse(previewDirectory.Contains($"{Path.DirectorySeparatorChar}Audiobooks{Path.DirectorySeparatorChar}"));
 		Assert.IsTrue(AudioFileStorageExt.FolderTemplateUsesWishlistCondition());
 	}
@@ -491,8 +492,8 @@ public class WishlistBookSaverTests
 		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(formerPlus, Configuration.Instance);
 
 		Assert.IsFalse(formerPlus.IsWishList);
-		StringAssert.StartsWith(previewDirectory, Path.Combine(booksDir, "Wishlist", "J. R. R. Tolkien"));
-		StringAssert.StartsWith(booksDirectory, Path.Combine(booksDir, "Audiobooks", "J. R. R. Tolkien"));
+		StringAssert.StartsWith(Normalize(previewDirectory), Normalize(Path.Combine(booksDir, "Wishlist", "J. R. R. Tolkien")));
+		StringAssert.StartsWith(Normalize(booksDirectory), Normalize(Path.Combine(booksDir, "Audiobooks", "J. R. R. Tolkien")));
 	}
 
 	[TestMethod]
@@ -520,7 +521,7 @@ public class WishlistBookSaverTests
 		var book = Book("B0BOTH0001", wishlist: false, title: "The Hobbit");
 		var previewDirectory = AudibleFileStorage.Audio.GetPreviewDestinationDirectory(book, Configuration.Instance);
 		var booksDirectory = AudibleFileStorage.Audio.GetDestinationDirectory(book, Configuration.Instance);
-		Assert.AreEqual(booksDirectory, previewDirectory);
+		Assert.AreEqual(Normalize(booksDirectory), Normalize(previewDirectory));
 
 		Directory.CreateDirectory(previewDirectory);
 		var fullBook = Path.Combine(previewDirectory, "The Hobbit.m4b");
@@ -554,6 +555,10 @@ public class WishlistBookSaverTests
 		Assert.IsFalse(formerPlus.IsWishList);
 		Assert.IsFalse(formerPlus.Downloadable);
 	}
+
+	// Template paths come back as LongPath, which on Windows includes the \\?\ prefix.
+	// Compare through LongPath so Path.Combine expectations match that form.
+	private static string Normalize(string path) => ((LongPath)path).Path;
 
 	private const string JefferyFolderTemplate =
 		"<if wishlist->Wishlist/<first author>/<if series-><first series>/<has series#-><series#[2]> - <-has><-if series><title short> (<year>) [<id>]<-if wishlist>" +
