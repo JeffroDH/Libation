@@ -81,6 +81,7 @@ Anything between the opening tag (`<tagname->`) and closing tag (`<-tagname>`) w
 | \<if bookseries-\>...\<-if bookseries\>                            | Only include if part of a book series                                                           | Conditional |
 | \<if podcastparent-\>...\<-if podcastparent\> **†**                | Only include if item is a podcast series parent                                                 | Conditional |
 | \<if abridged-\>...\<-if abridged\>                                | Only include if item is abridged                                                                | Conditional |
+| \<if wishlist-\>...\<-if wishlist\> **‡**                          | Only include when saving preview info                                                           | Conditional |
 | \<has PROPERTY-\>...\<-has\>                                       | Only include if the PROPERTY has a value (i.e. not null or empty)                               | Conditional |
 | \<is PROPERTY[[CHECK](#checks)]-\>...\<-is\>                       | Only include if the PROPERTY or a single value of a list PROPERTY satisfies the CHECK           | Conditional |
 | \<is PROPERTY[FORMAT][[CHECK](#checks)]-\>...\<-is\>               | Only include if the formatted PROPERTY or a single value of a list PROPERTY satisfies the CHECK | Conditional |
@@ -88,6 +89,8 @@ Anything between the opening tag (`<tagname->`) and closing tag (`<-tagname>`) w
 | \<cmp 1st-PROPERTY [CHECK](#checks) 2nd-PROPERTY-\>...\<-cmp\>     | Only include if two given PROPERTIES satisfy the CHECK                                          | Conditional |
 
 **†** Only affects the podcast series folder naming if "Save all podcast episodes to the series parent folder" option is checked.
+
+**‡** Only valid in folder templates. See [Wishlist and preview folders](#wishlist-and-preview-folders).
 
 For example, `<if podcast-><series><-if podcast>` will evaluate to the podcast's series name if the file is a podcast. For audiobooks that are not podcasts, that tag will be blank.
 
@@ -99,11 +102,14 @@ You can invert the condition (instead of displaying the text when the condition 
 | \<!if podcast-\>...\<-if podcast\>                              | Only include if _not_ part of a podcast                                                          | Conditional |
 | \<!if bookseries-\>...\<-if bookseries\>                        | Only include if _not_ part of a book series                                                      | Conditional |
 | \<!if podcastparent-\>...\<-if podcastparent\> **†**            | Only include if item is _not_ a podcast series parent                                            | Conditional |
+| \<!if wishlist-\>...\<-if wishlist\> **‡**                      | Only include when _not_ saving preview info                                                      | Conditional |
 | \<!has PROPERTY-\>...\<-has\>                                   | Only include if the PROPERTY _does not_ have a value (i.e. is null or empty)                     | Conditional |
 | \<!is PROPERTY[[CHECK](#checks)]-\>...\<-is\>                   | Only include if neither the whole PROPERTY nor the values of a list PROPERTY satisfies the CHECK | Conditional |
 | \<!cmp 1st-PROPERTY [CHECK](#checks) 2nd-PROPERTY-\>...\<-cmp\> | Only include if two given PROPERTIES _do not_ satisfy the CHECK                                  | Conditional |
 
 **†** Only affects the podcast series folder naming if "Save all podcast episodes to the series parent folder" option is checked.
+
+**‡** Only valid in folder templates. See [Wishlist and preview folders](#wishlist-and-preview-folders).
 
 As an example, this folder template will place all Liberated podcasts into a "Podcasts" folder and all liberated books (not podcasts) into a "Books" folder.
 
@@ -124,6 +130,20 @@ This example will put non-series books in a "Standalones" folder:
 And this example will customize the title based on whether the book has a subtitle:
 
 `<audible title><has audible subtitle->-<audible subtitle><-has>`
+
+### Wishlist and preview folders
+
+Wishlist titles, and unavailable former Plus titles while `ScanWishlist` is on, can have preview info saved. Those saves use the same folder naming template as downloads.
+
+By default, preview folders are created in a `Wishlist` folder next to your Books folder, using that template. If Books is `.../Media/Audiobooks`, previews go to `.../Media/Wishlist`. If Books is a drive root and has no parent folder, `Wishlist` is created inside Books.
+
+`<if wishlist->` is true only while Libation is calculating the folder for a preview save, including preview saves of unavailable former Plus titles. It is false for a full download. The condition follows the preview save itself, so it still applies after a title is no longer on the wishlist.
+
+This tag is only available in folder templates. If the folder template contains `<if wishlist->` or `<!if wishlist->`, preview folders are resolved under the Books folder using that template. Otherwise the default `Wishlist` folder next to Books is used.
+
+For example, this folder template puts previews in a `Wishlist` folder under Books and leaves full downloads in the usual title folder:
+
+`<if wishlist->Wishlist/<title short> [<id>]<-if wishlist><!if wishlist-><title short> [<id>]<-if wishlist>`
 
 ## Tag Formatters
 
