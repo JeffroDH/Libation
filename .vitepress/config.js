@@ -143,8 +143,16 @@ export default defineConfig({
           },
           { text: "Contribute", link: "/docs/development/contribute" },
           { text: "Testing Changes", link: "/docs/development/testing" },
+          { text: "Translations", link: "/docs/development/translations" },
           { text: "Website & Docs", link: "/docs/development/website" },
           { text: "Linux Setup (Nix)", link: "/docs/development/nix-linux-setup" },
+        ],
+      },
+      {
+        text: "Releases",
+        collapsed: false,
+        items: [
+          { text: "14.6.0", link: "/docs/release-notes/14.6.0" },
         ],
       },
     ],

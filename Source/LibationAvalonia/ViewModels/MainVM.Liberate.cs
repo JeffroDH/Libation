@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using LibationUiBase.Resources;
 
 namespace LibationAvalonia.ViewModels;
 
@@ -47,7 +48,7 @@ partial class MainVM
 			setQueueCollapseState(false);
 	}
 
-	public string WishlistSaveToolStripText { get; private set; } = "Save all preview info: 0";
+	public string WishlistSaveToolStripText { get; private set; } = Strings.MainVM_SaveAllPreviewInfo0;
 	public bool AnyUnsavedWishlistBooks { get; private set; }
 
 	public async Task SaveAllWishlistMetadataAsync()
@@ -66,7 +67,7 @@ partial class MainVM
 		catch (Exception ex)
 		{
 			Serilog.Log.Logger.Error(ex, "Could not save wishlist info for the library");
-			await MessageBox.Show($"Could not save preview info.\r\n{ex.Message}", "Preview info", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			await MessageBox.Show(string.Format(Strings.MainVM_CouldNotSavePreviewInfo, ex.Message), Strings.MainVM_PreviewInfo, MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 	}
 
@@ -76,8 +77,8 @@ partial class MainVM
 		var remaining = WishlistBookSaver.GetUnsavedWishlistBooks(books).Count;
 		AnyUnsavedWishlistBooks = remaining > 0;
 		WishlistSaveToolStripText = remaining > 0
-			? $"Save all preview info: {remaining} remaining"
-			: "All preview info has been saved";
+			? string.Format(Strings.MainVM_SaveAllPreviewInfoRemaining, remaining)
+			: Strings.MainVM_AllPreviewInfoHasBeenSaved;
 		this.RaisePropertyChanged(nameof(AnyUnsavedWishlistBooks));
 		this.RaisePropertyChanged(nameof(WishlistSaveToolStripText));
 	}
@@ -85,11 +86,8 @@ partial class MainVM
 	public async Task ConvertAllToMp3Async()
 	{
 		var result = await MessageBox.Show(MainWindow,
-			"This converts all m4b titles in your library to mp3 files. Original files are not deleted."
-			+ "\r\nFor large libraries this will take a long time and will take up more disk space."
-			+ "\r\n\r\nContinue?"
-			+ "\r\n\r\n(To always download titles as mp3 instead of m4b, go to Settings: Download my books as .MP3 files)",
-			"Convert all M4b => Mp3?",
+			Strings.MainVM_ThisConvertsAllM4bTitlesIn,
+			Strings.MainVM_ConvertAllM4bMp3,
 			MessageBoxButtons.YesNo,
 			MessageBoxIcon.Warning);
 		if (result == DialogResult.Yes && await ProcessQueue.QueueConvertToMp3Async(await Task.Run(() => DbContexts.GetLibrary_Flat_NoTracking())))

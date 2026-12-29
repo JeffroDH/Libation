@@ -7,6 +7,7 @@ using LibationUiBase.GridView;
 using ReactiveUI;
 using System;
 using System.Linq;
+using LibationUiBase.Resources;
 
 namespace LibationAvalonia.ViewModels;
 
@@ -62,7 +63,7 @@ partial class MainVM
 				if (!Go.To.File(filePath?.ShortPathName))
 				{
 					var suffix = string.IsNullOrWhiteSpace(filePath) ? "" : $":\r\n{filePath}";
-					await MessageBox.Show($"File not found" + suffix);
+					await MessageBox.Show(string.Format(Strings.MainVM_FileNotFound, suffix));
 				}
 			}
 		}
@@ -129,7 +130,10 @@ partial class MainVM
 				RefreshWishlistEntry(libraryBook);
 
 				if (openFolder && (string.IsNullOrWhiteSpace(directory) || !Go.To.Folder(directory)))
-					await MessageBox.Show("Wishlist folder not found" + (string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}"));
+				{
+					var suffix = string.IsNullOrWhiteSpace(directory) ? "" : $":\r\n{directory}";
+					await MessageBox.Show(string.Format(Strings.MainVM_WishlistFolderNotFound, suffix));
+				}
 				return;
 			}
 
@@ -139,7 +143,7 @@ partial class MainVM
 		catch (Exception ex)
 		{
 			Serilog.Log.Logger.Error(ex, "Could not save wishlist files for {libraryBook}", libraryBook);
-			await MessageBox.Show($"Could not save wishlist files.\r\n{ex.Message}", "Wishlist", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			await MessageBox.Show(string.Format(Strings.MainVM_CouldNotSaveWishlistFiles, ex.Message), Strings.MainVM_Wishlist, MessageBoxButtons.OK, MessageBoxIcon.Error);
 		}
 	}
 

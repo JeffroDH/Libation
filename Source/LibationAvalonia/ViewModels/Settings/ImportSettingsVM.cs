@@ -1,4 +1,5 @@
 ﻿using LibationFileManager;
+using LibationUiBase;
 
 namespace LibationAvalonia.ViewModels.Settings;
 
@@ -30,17 +31,17 @@ public class ImportSettingsVM
 		config.AutoDownloadEpisodes = AutoDownloadEpisodes;
 	}
 
-	public string AutoScanText { get; } = Configuration.GetDescription(nameof(Configuration.AutoScan));
-	public string ShowImportedStatsText { get; } = Configuration.GetDescription(nameof(Configuration.ShowImportedStats));
-	public string ShowRemoveToTrashNoticeText { get; } = Configuration.GetDescription(nameof(Configuration.ShowRemoveToTrashNotice));
+	public string AutoScanText { get; } = SettingsText.Label(nameof(Configuration.AutoScan));
+	public string ShowImportedStatsText { get; } = SettingsText.Label(nameof(Configuration.ShowImportedStats));
+	public string ShowRemoveToTrashNoticeText { get; } = SettingsText.Label(nameof(Configuration.ShowRemoveToTrashNotice));
 	public string ShowRemoveToTrashNoticeTip { get; } = Configuration.GetHelpText(nameof(Configuration.ShowRemoveToTrashNotice));
-	public string ImportEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.ImportEpisodes));
-	public string ImportPlusTitlesText { get; } = Configuration.GetDescription(nameof(Configuration.ImportPlusTitles));
+	public string ImportEpisodesText { get; } = SettingsText.Label(nameof(Configuration.ImportEpisodes));
+	public string ImportPlusTitlesText { get; } = SettingsText.Label(nameof(Configuration.ImportPlusTitles));
 	public string ImportPlusTitlesTip => Configuration.ImportPlusTitlesToolTip;
-	public string ScanWishlistText { get; } = Configuration.GetDescription(nameof(Configuration.ScanWishlist));
-	public string AutoAddPlusWishlistBooksText { get; } = Configuration.GetDescription(nameof(Configuration.AutoAddPlusWishlistBooks));
-	public string DownloadEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.DownloadEpisodes));
-	public string AutoDownloadEpisodesText { get; } = Configuration.GetDescription(nameof(Configuration.AutoDownloadEpisodes));
+	public string ScanWishlistText { get; } = SettingsText.Label(nameof(Configuration.ScanWishlist));
+	public string AutoAddPlusWishlistBooksText { get; } = SettingsText.Label(nameof(Configuration.AutoAddPlusWishlistBooks));
+	public string DownloadEpisodesText { get; } = SettingsText.Label(nameof(Configuration.DownloadEpisodes));
+	public string AutoDownloadEpisodesText { get; } = SettingsText.Label(nameof(Configuration.AutoDownloadEpisodes));
 
 	public bool AutoScan { get; set; }
 	public bool ShowImportedStats { get; set; }
