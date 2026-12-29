@@ -1154,7 +1154,7 @@ Libation has automatically enabled xHE-AAC audio requests in your settings.</val
     <value>This tool will scan your liberated audiobooks to see if Audible
 has a higher quality version available.
 
-For each liberated audiobook in your library, it will try to read the existing audio file to determine its codec and bitrate. If a matching '.metadata.json' file is saved next to the audiobook, the scan uses that file's Audible content size and runtime so the local and available bitrates are measured the same way. If no local file is found, it will use the &apos;Last Downloaded&apos; format information stored in the database.
+For each liberated audiobook in your library, it will try to read the existing audio file to determine its codec and bitrate. If a matching '.metadata.json' file is saved next to the audiobook and agrees with that file's codec and bitrate, the scan uses the metadata file's Audible content size and runtime so the local and available bitrates are measured the same way. If no local file is found, it will use the &apos;Last Downloaded&apos; format information stored in the database.
 
 It will then query Audible&apos;s API to get the highest quality format currently available for that audiobook.
 

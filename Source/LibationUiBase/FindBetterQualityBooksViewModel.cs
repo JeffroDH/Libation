@@ -215,8 +215,9 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 
 	/// <summary>
 	/// Fill <paramref name="book"/> with the local codec and bitrate used for the quality comparison.
-	/// Prefers a matching <c>.metadata.json</c> so the local estimate uses the same size/runtime formula
-	/// as Audible's live metadata. Falls back to the <c>.m4b</c> header, then Last Downloaded.
+	/// Uses a matching <c>.metadata.json</c> only when it belongs to this book and agrees with the
+	/// audio header, so the local estimate uses the same size/runtime formula as Audible's live
+	/// metadata. Otherwise falls back to the <c>.m4b</c> header, then Last Downloaded.
 	/// </summary>
 	internal static bool TrySetLocalAudioQuality(BookDataViewModel book)
 	{
@@ -227,17 +228,19 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 		{
 			book.FoundFile = Configuration.Instance.Books?.Path is string booksDir ? Path.GetRelativePath(booksDir, file) : file;
 
-			if (TryReadSavedDownloadQuality(file, libraryBook.Book.AudibleProductId, out var savedBitrate, out var savedCodec))
+			// Match master: a file that exists but cannot be parsed fails this book rather than
+			// inventing a bitrate from Last Downloaded or an unverified sidecar.
+			var headerFormat = AudioFormatDecoder.FromMpeg4(file);
+			if (!headerFormat.IsDefault && headerFormat.BitRate > 0)
 			{
-				book.Bitrate = savedBitrate;
-				book.Codec = savedCodec
-					?? TryReadHeaderFormat(file)?.CodecString
-					?? libraryBook.Book.UserDefinedItem.LastDownloadedFormat?.CodecString;
-				return book.Bitrate > 0;
-			}
+				if (TryReadSavedDownloadQuality(file, libraryBook.Book.AudibleProductId, out var savedBitrate, out var savedCodec)
+					&& CanUseSidecarBitrate(savedBitrate, savedCodec, headerFormat))
+				{
+					book.Bitrate = savedBitrate;
+					book.Codec = savedCodec!;
+					return true;
+				}
 
-			if (TryReadHeaderFormat(file) is AudioFormat headerFormat)
-			{
 				book.Bitrate = headerFormat.BitRate;
 				book.Codec = headerFormat.CodecString;
 				return true;
@@ -257,6 +260,27 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 		return false;
 	}
 
+	/// <summary>
+	/// Trust the sidecar bitrate only when the codec matches the header, the two bitrates are
+	/// within the same 15% window <c>IsSignificant</c> uses, and the sidecar is not lower than
+	/// the header. A lower sidecar would raise Available/Local and could flag a book master
+	/// would leave alone.
+	/// </summary>
+	internal static bool CanUseSidecarBitrate(int savedBitrate, string? savedCodec, AudioFormat headerFormat)
+		=> !string.IsNullOrEmpty(savedCodec)
+		&& savedCodec == headerFormat.CodecString
+		&& BitratesAgree(savedBitrate, headerFormat.BitRate)
+		&& savedBitrate >= headerFormat.BitRate;
+
+	internal static bool BitratesAgree(int left, int right)
+	{
+		if (left <= 0 || right <= 0)
+			return false;
+
+		return left / (double)right < 1.15
+			&& right / (double)left < 1.15;
+	}
+
 	private static string? FindHighestExistingAudioFile(LibraryBook libraryBook)
 		=> AudibleFileStorage.Audio
 			.GetPaths(libraryBook.Book.AudibleProductId)
@@ -265,19 +289,6 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 			.OrderByDescending(f => f.Length)
 			.FirstOrDefault()
 			?.FullName;
-
-	private static AudioFormat? TryReadHeaderFormat(string file)
-	{
-		try
-		{
-			return AudioFormatDecoder.FromMpeg4(file);
-		}
-		catch (Exception ex)
-		{
-			Serilog.Log.Logger.Debug(ex, "Could not read audio format from {File}", file);
-			return null;
-		}
-	}
 
 	/// <summary>
 	/// Locate a <c>.metadata.json</c> saved next to <paramref name="audioFilePath"/>.
@@ -355,23 +366,27 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 		try
 		{
 			var json = JObject.Parse(File.ReadAllText(metadataPath));
-			var contentReference = json["ContentReference"] as JObject ?? json["content_reference"] as JObject;
-			var chapterInfo = json["ChapterInfo"] as JObject ?? json["chapter_info"] as JObject;
+			var contentReference = json["ContentReference"] as JObject;
+			var chapterInfo = json["ChapterInfo"] as JObject;
 			if (contentReference is null || chapterInfo is null)
 				return false;
 
-			if (!TryGetPositiveInt64(contentReference["content_size_in_bytes"] ?? contentReference["ContentSizeInBytes"], out var totalSize)
-				|| !TryGetPositiveInt64(chapterInfo["runtime_length_ms"] ?? chapterInfo["RuntimeLengthMs"], out var totalLengthMs))
+			if (!SidecarAsinMatches(json, contentReference, asin))
+				return false;
+
+			if (!TryGetPositiveInt64(contentReference["content_size_in_bytes"], out var totalSize)
+				|| !TryGetPositiveInt64(chapterInfo["runtime_length_ms"], out var totalLengthMs))
 				return false;
 
 			bitrate = EstimateBitrateKbps(totalSize, totalLengthMs);
 			if (bitrate <= 0)
 				return false;
 
-			var codecName = (contentReference["codec"] ?? contentReference["Codec"])?.Value<string>();
-			if (!string.IsNullOrWhiteSpace(codecName))
-				codec = MapCodecString(codecName);
+			var codecName = contentReference.Value<string>("codec");
+			if (string.IsNullOrWhiteSpace(codecName))
+				return false;
 
+			codec = MapCodecString(codecName);
 			return true;
 		}
 		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -383,6 +398,20 @@ public class FindBetterQualityBooksViewModel : ReactiveObject
 
 	internal static int EstimateBitrateKbps(long totalSizeBytes, long totalLengthMs)
 		=> (int)(totalSizeBytes / 1024d * 1000 / totalLengthMs * 8); // in kbps
+
+	/// <summary>
+	/// Libation writes the catalog product JSON, which includes a top-level <c>asin</c>, and also
+	/// serializes <c>ContentReference.asin</c>. Either is enough when it matches this book.
+	/// </summary>
+	private static bool SidecarAsinMatches(JObject json, JObject contentReference, string asin)
+	{
+		if (string.IsNullOrWhiteSpace(asin))
+			return false;
+
+		var sidecarAsin = json.Value<string>("asin") ?? contentReference.Value<string>("asin");
+		return !string.IsNullOrWhiteSpace(sidecarAsin)
+			&& sidecarAsin.Equals(asin, StringComparison.OrdinalIgnoreCase);
+	}
 
 	private static bool TryGetPositiveInt64(JToken? token, out long value)
 	{

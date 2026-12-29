@@ -17,4 +17,8 @@
     <ProjectReference Include="..\..\LibationUiBase\LibationUiBase.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Fixtures\*.m4b" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
