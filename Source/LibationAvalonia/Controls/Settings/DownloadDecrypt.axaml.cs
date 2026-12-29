@@ -6,6 +6,7 @@ using LibationAvalonia.ViewModels.Settings;
 using LibationFileManager;
 using LibationFileManager.Templates;
 using LibationUiBase.Forms;
+using LibationUiBase.Resources;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -61,12 +62,12 @@ public partial class DownloadDecrypt : UserControl
 
 		var options = new FilePickerOpenOptions
 		{
-			Title = "Select post-processing script",
+			Title = Strings.DownloadDecrypt_SelectPostProcessingScript,
 			AllowMultiple = false,
 			FileTypeFilter =
 			[
-				new FilePickerFileType("Scripts and programs") { Patterns = ["*.bat", "*.cmd", "*.ps1", "*.exe", "*.sh", "*.py", "*"] },
-				new FilePickerFileType("All files") { Patterns = ["*"] }
+				new FilePickerFileType(Strings.DownloadDecrypt_ScriptsAndPrograms) { Patterns = ["*.bat", "*.cmd", "*.ps1", "*.exe", "*.sh", "*.py", "*"] },
+				new FilePickerFileType(Strings.DownloadDecrypt_AllFiles) { Patterns = ["*"] }
 			]
 		};
 
